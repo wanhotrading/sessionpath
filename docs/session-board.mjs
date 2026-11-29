@@ -412,9 +412,9 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
     livePacket = event.detail;
     const stamp = Date.parse(livePacket.observed_at);
     const observed=nyClock(stamp);
-    if (!livePacket.checkpoint_timing && observed.date===livePacket.session_date && [270,300,510,600,780,960].includes(observed.minute) && Number.isFinite(livePacket.last_price)) {
+    if (!livePacket.checkpoint_timing && observed.date===livePacket.session_date && observed.minute>180 && observed.minute<=960 && observed.minute%5===0 && Number.isFinite(livePacket.last_price)) {
       studyCloses.set([observed.date,livePacket.source_symbol,observed.minute].join('|'),livePacket.last_price);
-      if (studyCloses.size>12) studyCloses.delete(studyCloses.keys().next().value);
+      if (studyCloses.size>320) studyCloses.delete(studyCloses.keys().next().value);
     }
     if (livePacket.snapshots.some(s => Date.parse(s.as_of) === stamp) && Number.isFinite(livePacket.last_price)) {
       exactCloses.set(stamp, livePacket.last_price);

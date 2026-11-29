@@ -1,5 +1,5 @@
 import {rankFollowup} from './followup-percentiles.mjs';
-import {mountBoxClose} from './box-close/card.mjs';
+import {mountBoxClose} from './box-close/card.mjs?v=landmarks-1';
 import {completedEndpointClose, firstCompletedBreach} from './followup-observations.mjs?v=2';
 
 const endpointMetrics = [['hh', 'New running high'], ['ll', 'New running low'], ['both', 'Both new extremes'], ['neither', 'Neither new extreme']];

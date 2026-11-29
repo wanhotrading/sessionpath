@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {boxEndOutlook,earlierRows,firstKind,fixedClockReference,knownFinish,observationSide,studyMethod} from '../docs/box-close/model.mjs';
+import {landmarkCurve,verifiedLandmark} from '../docs/box-close/landmarks.mjs';
 
 const windows=[['three',180,300],['five',300,510],['nyOwnWide',510,960]];
 // Counts from the independently audited November 29 by-market study.
@@ -54,7 +55,41 @@ test('NY fixed time, fresh breaks and sided results reproduce separate source co
   const at10=fixedClockReference(rows,{start:510,t:600,side:'I',signal:{status:'unbreached',minute:605}});
   assert.deepEqual(at10[0].metrics.map(r=>[r.k,r.n]),[[532,3285],[368,3285]]);
   const down=boxEndOutlook(rows,{start:510,end:960,kind:'DC',signal:{minute:605}});
-  assert.deepEqual(down.timing.map(r=>[r.k,r.n]),[[51,132],[79,132],[70,132]]);
+  assert.deepEqual(down.timing.map(r=>[r.k,r.n]),[[51,132],[79,132],[70,132],[2,132]]);
+});
+
+test('the 07:30 CL risk set distinguishes finishing inside from surviving without a wick',()=>{
+  const rows=combined[0].five,curve=landmarkCurve(rows,300,510);
+  const point=curve.find(p=>p.t===450);
+  assert.deepEqual(point,{t:450,n:399,U:30,I:346,D:23,outside:53,untouched:258});
+  assert.deepEqual(curve[0],{t:300,n:1171,U:272,I:688,D:211,outside:483,untouched:258});
+  assert.equal(curve.at(-1).untouched,curve.at(-1).n);
+  for(const methods of combined)for(const [name,rows] of Object.entries(methods)){
+    const [start,end]=name==='three'?[180,300]:name==='five'?[300,510]:[510,960];
+    for(const row of rows){
+      assert.equal(row[6].length,(end-start)/5);assert.match(row[6],/^[UID]+$/);assert.equal(row[6].at(-1),row[1]);
+      const before=row[2]?(row[2]-5-start)/5:row[6].length;
+      assert.ok(!/[UD]/.test(row[6].slice(0,before)));
+    }
+    for(const p of landmarkCurve(rows,start,end)){
+      assert.equal(p.U+p.I+p.D,p.n);assert.equal(p.U+p.D,p.outside);assert.ok(p.untouched<=p.I);
+    }
+  }
+});
+test('each post-breach landmark uses only the first event and the close known at that timestamp',()=>{
+  const rows=[['a','U',305,'UC',null,[],'UIU'],['b','D',310,'DC',null,[],'IDD'],['c','I',310,'B',null,[],'III'],['d','I',0,'-',null,[],'III']];
+  const just=landmarkCurve(rows,300,315,'UC','U');
+  assert.equal(just[0].n,0);assert.equal(just[1].U,1);assert.equal(just[2].n,0);
+  assert.equal(landmarkCurve(rows,300,315,'UC','I')[2].U,1);
+  assert.equal(landmarkCurve(rows,300,315,'anyBreach','any')[2].n,2);
+  assert.equal(landmarkCurve(rows,300,315)[2].n,1);
+  const ctx={window:{minute:300,endMinute:510},bounds:{upper:110,lower:90},asOfMinute:453,clockClose:t=>t===440?90:null};
+  const breach={status:'breach',minute:325};
+  assert.deepEqual(verifiedLandmark(ctx,breach,'UC'),{t:440,kind:'UC',side:'I'});
+  assert.deepEqual(verifiedLandmark({...ctx,clockClose:()=>null},breach,'UC'),{t:325,kind:'UC',side:'U'});
+  assert.deepEqual(verifiedLandmark(ctx,{status:'unbreached',minute:450},null),{t:450,kind:'untouched',side:'any'});
+  for(const signal of [{status:'gap'},{status:'unbreached',minute:460}])assert.equal(verifiedLandmark(ctx,signal,null).t,300);
+  assert.equal(verifiedLandmark({...ctx,replay:true},breach,'UC').t,300);
 });
 test('boundary touches, wicks, late arrivals, ambiguous and final candles',()=>{
   const bounds={upper:100,lower:90};

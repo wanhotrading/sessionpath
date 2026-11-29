@@ -42,7 +42,8 @@ function describe(date,bars,start,upper,lower) {
     return [position(bars[i-1][3],lower,upper),+next.some(b=>beyond(b,lower,upper)),
       +next.some(b=>position(b[3],lower,upper)!=='I'),+bars.slice(i).some(b=>position(b[3],lower,upper)==='I')];
   });
-  return [date,position(endPrice,lower,upper),at,kind,movement,clocks];
+  const completedCloses=bars.map(b=>position(b[3],lower,upper)).join('');
+  return [date,position(endPrice,lower,upper),at,kind,movement,clocks,completedCloses];
 }
 for(const folder of ['first-breach-study','es-first-breach-study','gc-first-breach-study']){
   const prefix='outputs/'+folder+'/';
