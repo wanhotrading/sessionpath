@@ -163,6 +163,10 @@ html:has(body.session-board-active):not([data-loading-cover]) { overflow-y: auto
 .followup-reading .research-stat span { font-size: 12px; }
 .session-board .followup-reading .research-stat strong { margin: 3px 0; font-size: clamp(16px, 1.6vw, 23px); }
 .session-board .followup-reading .research-stat small { line-height: 1.35; }
+.box-close-details { margin-top: 8px; }
+.box-close-details > summary { color: #d6d4ef; cursor: pointer; font-size: 12px; width: fit-content; }
+.box-close-reference { margin: 8px 0; }
+.box-close-reference > strong { font-size: 12px; color: #dce6f8; }
 
 .session-board-window {
   min-width: 0;

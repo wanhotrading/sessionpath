@@ -1,4 +1,5 @@
 import {rankFollowup} from './followup-percentiles.mjs';
+import {mountBoxClose} from './box-close/card.mjs';
 import {completedEndpointClose, firstCompletedBreach} from './followup-observations.mjs?v=2';
 
 const endpointMetrics = [['hh', 'New running high'], ['ll', 'New running low'], ['both', 'Both new extremes'], ['neither', 'Neither new extreme']];
@@ -68,7 +69,9 @@ const breachStatus = {
 export function mountSessionFollowup(host, {market, loadResearch, historyURL}) {
   const endpoint = reading('Next-window continuation');
   const breach = reading('After the first breach');
-  host.append(element('h2', '', 'Continuation & first breach'), endpoint.root, breach.root);
+  const closing = reading('Where will this box close?');
+  const boxClose = mountBoxClose(closing.detail, market);
+  host.append(element('h2', '', 'Continuation & first breach'), endpoint.root, breach.root, closing.root);
   let research, revision = 0;
   const readings = new Map();
 
@@ -100,8 +103,10 @@ export function mountSessionFollowup(host, {market, loadResearch, historyURL}) {
     return item.promise;
   }
 
-  return async function render({date, window, record, bounds, priorBounds, through, remoteThrough, barAt, exactClose, replay}) {
+  return async function render(context) {
+    const {date, window, record, bounds, priorBounds, through, remoteThrough, barAt, exactClose, replay} = context;
     const run = ++revision;
+    boxClose.begin(context);
     if (!record) {
       show(endpoint, 'Waiting for a verified checkpoint.');
       show(breach, 'Waiting for the SessionPath box.');
@@ -113,6 +118,7 @@ export function mountSessionFollowup(host, {market, loadResearch, historyURL}) {
     const signal = !bounds ? null : !barAt && Number.isInteger(remoteThrough) && remoteThrough > minute ?
       await readFirstBreach(date, window, bounds, remoteThrough) : firstCompletedBreach({start: minute, end: endMinute, through, bounds, barAt});
     if (run !== revision) return;
+    void boxClose.update(context, signal);
     const canReadEndpoint = minute > 180 && Number.isFinite(close) && priorBounds;
     const canReadBreach = signal?.status === 'breach';
     if (!canReadEndpoint) show(endpoint, minute === 180 ? 'Starts at the 05:00 checkpoint.' :

@@ -28,7 +28,7 @@ jobs:
         run: |
           node scripts/personal-tradingview/backend/build.mjs
           git diff --exit-code -- scripts/personal-tradingview/backend/worker.bundle.mjs
-          node --test scripts/test-live-checkpoint-date.mjs scripts/personal-tradingview/backend/test/*.test.mjs scripts/personal-tradingview/pine/sender-audit.test.mjs
+          node --test scripts/test-box-close-study.mjs scripts/test-live-checkpoint-date.mjs scripts/personal-tradingview/backend/test/*.test.mjs scripts/personal-tradingview/pine/sender-audit.test.mjs
       - name: Verify the four candidate dashboards in Chrome
         env:
           NODE_PATH: ${{ runner.temp }}/sessionpath-test/node_modules
