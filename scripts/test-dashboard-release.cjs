@@ -82,7 +82,9 @@ async function checkBoxEnd(page,market) {
       await read({...ctx,asOfMinute:960,clockClose:t=>t===960?95:null},wick),
       await read({...ctx,asOfMinute:960,clockClose:()=>null},wick),
       await read({...ctx,bounds:{...ctx.bounds,nyResearchMethod:'Custom'}},wick),
-      await read({...ctx,date:'2022-01-03'},{status:'waiting'})];
+      await read({...ctx,date:'2022-01-03'},{status:'waiting'}),
+      await read({...ctx,replay:true,asOfMinute:960,clockClose:t=>t===960?95:null},wick),
+      host.querySelector('details')?.open];
   },{market,base});
   assert.match(states[0],/wick outside, closed inside/);
   assert.match(states[0],/13:00 NY · Already above the upper edge/);
@@ -91,6 +93,9 @@ async function checkBoxEnd(page,market) {
   assert.match(states[3],/final close unverified/);
   assert.match(states[4],/custom New York box/);
   assert.match(states[5],/No earlier studied boxes/);
+  assert.match(states[6],/^At the window open/);
+  assert.match(states[6],/Review the recorded window.*16:00 NY close · Inside the box/);
+  assert.equal(states[7],false);
   console.log(market+' window-open odds, automatic first breach, 20-minute return and mobile timing detail verified.');
 }
 async function checkMarket(browser,[market,path,open,avr,prefix]){

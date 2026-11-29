@@ -57,15 +57,19 @@ export function mountBoxClose(detail,market,load=loadStudy) {
   async function update(ctx,signal){
     if(!scope || identity(ctx)!==scope)return;
     const {bounds,date,window}=ctx;
-    const start=window.minute,end=window.endMinute,asOf=ctx.asOfMinute;
+    const start=window.minute,end=window.endMinute,asOf=ctx.replay?start:ctx.asOfMinute;
+    const recorded=ctx.replay && signal?.minute<=Math.min(ctx.asOfMinute,end)?signal:null;
+    const recordedKind=firstKind(recorded,bounds);
+    const recordedEnd=ctx.replay && ctx.asOfMinute>=end?knownFinish({exact:ctx.clockClose?.(end),signal:recorded,kind:recordedKind,end,bounds}):null;
     if(signal?.minute>Math.min(end,asOf))signal={status:'unavailable'};
+    if(asOf<=start)signal={status:'waiting'};
     const method=studyMethod(start,bounds.nyResearchMethod);
     const ended=asOf>=end;
     const kind=firstKind(signal,bounds);
     const fixed=clockMarks(start).filter(t=>t<=asOf);
     const snapshots=fixed.map(t=>observationSide(t,ctx.clockClose?.(t),signal,bounds));
     const actual=ended?knownFinish({exact:ctx.clockClose?.(end),signal,kind,end,bounds}):null;
-    const key=JSON.stringify([scope,signal?.status,signal?.minute,kind,ended,actual,fixed,snapshots]);
+    const key=JSON.stringify([scope,signal?.status,signal?.minute,kind,ended,actual,fixed,snapshots,Boolean(ctx.replay),recorded?.status,recorded?.minute,recordedKind,recordedEnd]);
     if(key===view)return;
     if(!ended && method && Date.now()<retryAt){status('Box-close history is temporarily unavailable.');return;}
     view=key; const rev=++revision;
@@ -90,12 +94,25 @@ export function mountBoxClose(detail,market,load=loadStudy) {
       const title=kind?(kind[0]==='U'?'Upper':'Lower')+' first breach · '+(kind[1]==='C'?'closed outside':'wick outside, closed inside')+' at '+clock(signal.minute):
         'At the window open';
       const state=signal?.status==='unbreached'?'No wick breach through '+clock(signal.minute)+' NY.':messages[signal?.status];
-      const open=detail.querySelector('details')?.open===true;
+      const open=detail.querySelector('.box-close-details')?.open===true;
+      const reviewOpen=detail.querySelector('.box-close-review')?.open===true;
       const context=[market,date,'Box ends '+clock(end)+' NY',start===510?bounds.nyResearchMethod:''].filter(Boolean).join(' · ');
       detail.replaceChildren(node('p','research-state',title),node('p','compact-note',context));
       if(!kind && state)detail.append(node('p','compact-note',state));
       detail.append(metricGrid(outlook.metrics));
       if(outlook.outside)detail.append(node('p','compact-note','Either edge · '+sampleText(outlook.outside)));
+      if(ctx.replay && (recorded || recordedEnd)){
+        const review=node('details','box-close-details box-close-review');review.open=reviewOpen;
+        review.append(node('summary','','Review the recorded window'));
+        if(recordedKind && recorded.minute<end){
+          const label=(recordedKind[0]==='U'?'Upper':'Lower')+' first breach at '+clock(recorded.minute)+' NY · '+(recordedKind[1]==='C'?'closed outside':'wick outside, closed inside');
+          review.append(detailLine(label,boxEndOutlook(rows,{start,end,signal:recorded,kind:recordedKind}).metrics));
+        }
+        if(recorded?.status==='unbreached')review.append(node('p','compact-note','No wick breach through '+clock(recorded.minute)+' NY.'));
+        if(recorded?.status==='ambiguous')review.append(node('p','compact-note',messages.ambiguous));
+        if(ctx.asOfMinute>=end)review.append(node('p','compact-note',clock(end)+' NY close · '+(finishLabels[recordedEnd]||'unverified')));
+        detail.append(review);
+      }
       if(!outlook.timing && !fixed.length)return;
       const more=node('details','box-close-details');more.open=open;
       more.append(node('summary','','Timing detail'));
