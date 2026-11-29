@@ -4,7 +4,7 @@ import { mountFeedWatermark } from './board-feed-watermark.mjs?v=news-ticker-202
 import { cancelForecastTextMotion, revealForecastText } from './forecast-text-motion.mjs?v=market-row-20261118';
 import { createSavedCheckpointReader } from './saved-forecast-checkpoints.mjs?v=candle-lookback-20261127';
 import { archivedResearchBar, contractSymbol } from './followup-observations.mjs?v=2';
-import { mountSessionFollowup } from './session-followup.mjs?v=midnight-elf-20261119';
+import { mountSessionFollowup } from './session-followup.mjs?v=box-close-20261129';
 
 const windows = [
   { cutoff: '03:00', end: '05:00', minute: 180, endMinute: 300 },
@@ -185,6 +185,7 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
   let livePacket;
   let lastHeartbeat;
   let exactCloses = new Map();
+  const studyCloses = new Map();
   let replayFeed;
   let replayPrior;
   let requestedReplay = null;
@@ -265,7 +266,18 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
       bounds = index < 2 ? overnightEstimate(record, index, date)?.bounds :
         cards[index].code ? followup.bounds(cards[index].code) : null;
     } catch { /* No valid box geometry for this checkpoint. */ }
-    void renderFollowup({date, window, record, bounds, priorBounds, through, remoteThrough:packet?.research_through, barAt, exactClose, replay});
+    const asOfMinute = date===clock.date ? clock.minute : date<clock.date ? window.endMinute : window.minute;
+    function clockClose(t) {
+      if (t>asOfMinute) return null;
+      const fromArchive=barAt?.(t)?.close;
+      if (Number.isFinite(fromArchive)) return fromArchive;
+      const fromPacket=packet?.endpoint_closes?.[String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')];
+      if (Number.isFinite(fromPacket)) return fromPacket;
+      const observed=packet?.observed_at ? nyClock(Date.parse(packet.observed_at)) : null;
+      if (!packet?.checkpoint_timing && observed?.date===date && observed.minute===t && Number.isFinite(packet?.last_price)) return packet.last_price;
+      return studyCloses.get([date,record.contract,t].join('|'));
+    }
+    void renderFollowup({date, window, record, bounds, priorBounds, through, remoteThrough:packet?.research_through, barAt, exactClose, replay, asOfMinute, clockClose});
   }
   function refreshNYCode() {
     if (nyCard.panel.hidden || !nyCard.key || !nyCard.record) return;
@@ -399,6 +411,11 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
     if (verifiedDate && event.detail.session_date < verifiedDate) return;
     livePacket = event.detail;
     const stamp = Date.parse(livePacket.observed_at);
+    const observed=nyClock(stamp);
+    if (!livePacket.checkpoint_timing && observed.date===livePacket.session_date && [270,300,510,600,780,960].includes(observed.minute) && Number.isFinite(livePacket.last_price)) {
+      studyCloses.set([observed.date,livePacket.source_symbol,observed.minute].join('|'),livePacket.last_price);
+      if (studyCloses.size>12) studyCloses.delete(studyCloses.keys().next().value);
+    }
     if (livePacket.snapshots.some(s => Date.parse(s.as_of) === stamp) && Number.isFinite(livePacket.last_price)) {
       exactCloses.set(stamp, livePacket.last_price);
       if (exactCloses.size > 6) exactCloses.delete(exactCloses.keys().next().value);

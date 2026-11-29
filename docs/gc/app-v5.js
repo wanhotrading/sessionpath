@@ -1,7 +1,7 @@
 import {loadDashboardResearch} from '../dashboard-data.mjs?v=fast-switch-1';
 import {createSessionPathMemory,SESSION_PATH_CLOSE} from '../session-path-memory.mjs?v=20261124';
 import {applyChartPathOutcomes,compactPathCards} from '../session-path-summary.mjs?v=apply-chart-paths-20261124';
-import {mountSessionBoard,snapshotFields} from '../session-board.mjs?v=tools-zero-20261125';
+import {mountSessionBoard,snapshotFields} from '../session-board.mjs?v=box-close-20261129';
 import {mountMarketEmblem} from './market-emblem.mjs';
 import {mountAssistantForecastAdapter,expansionResult,archivedForecastRecord,loadHistoricalForecast,historicalFeedRecord,ASSISTANT_HISTORY_URL} from '../assistant-forecast-adapter.mjs?v=study-return-20261120';
 import {mainInputPlan,nyInputPlan,sessionPositions,nyClock} from '../tradingview-live-core.mjs?v=checkpoint-open-20261113';
@@ -388,7 +388,7 @@ mountSessionBoard({
  parseSaved:historicalFeedRecord,
  preferences:forecastPreferences,
  followup:{state,
-  bounds:code=>{const box=parseForecastCode(code);return {upper:box.price+box.up,lower:box.price-box.down};},
+  bounds:code=>{const box=parseForecastCode(code);return {upper:box.price+box.up,lower:box.price-box.down,nyResearchMethod:box.nyResearchMethod};},
   loadPrior:request=>loadHistoricalForecast({request,loadSupplement:()=>loadAsset(ASSISTANT_HISTORY_URL,{timeout:6000,attempts:1})}),
   loadResearch:()=>Promise.all([getJSON('data/gc/research-probabilities-v1.json'),import('./research-probability-core.mjs'),import('./research-followup-code.mjs')]),
  },

@@ -45,6 +45,59 @@ async function checkNyExtensions(page, market, path) {
   assert.ok(await extensions.isVisible(), market+' Tail event link');
   console.log(market+' Tail event links and 08:30–16:00 NY extension results verified.');
 }
+async function checkBoxEnd(page,market) {
+  const section=page.locator('.followup-reading').filter({has:page.getByRole('heading',{name:'Where will this box close?'})});
+  const rate=section.locator('.research-stat').filter({has:page.getByText('Close outside either edge',{exact:true})});
+  const openExpected={CL:['41.2%','483/1,171'],NQ:['39.3%','451/1,149'],ES:['39.3%','472/1,200'],GC:['34.3%','397/1,158']}[market];
+  await rate.getByText(openExpected[0],{exact:true}).waitFor();
+  assert.ok((await rate.innerText()).includes(openExpected[1]));
+  const {records}=JSON.parse(await readFile(resolve('docs/assistant-historical-inputs.json'),'utf8'));
+  const date='2026-11-27';
+  const snapshots=records.filter(r=>r.market===market && r.date===date).map(r=>r.snapshot);
+  await page.route('**/api/followup?*',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{
+    market,date,cutoff:'05:00',status:'breach',minute:335,observation:{side:'U',signalType:'CLOSE_OUTSIDE',strengthPercent:2,
+      alreadyReached:{reach120:false,reach130:false}}
+  }}));
+  await page.evaluate(packet=>document.dispatchEvent(new CustomEvent('sessionpath:verified-checkpoints',{detail:packet})),{
+    market,session_date:date,source_symbol:market+'1!',observed_at:'2026-11-27T11:35:00.000Z',research_through:395,snapshots
+  });
+  await section.getByText('Upper first breach · closed outside at 05:35',{exact:true}).waitFor();
+  await section.getByText('Timing detail',{exact:true}).click();
+  await section.getByText('05:30–06:00 NY · first breach candle opened',{exact:true}).waitFor();
+  assert.ok((await section.innerText()).includes('Move farther from next bar open'));
+  const original=page.locator('.followup-reading').filter({has:page.getByRole('heading',{name:'After the first breach',exact:true})});
+  await original.getByText('Close back inside within 20 minutes',{exact:true}).waitFor();
+  await page.setViewportSize({width:390,height:844});
+  const fits=await section.evaluate(el=>el.scrollWidth<=el.clientWidth+1);
+  assert.ok(fits,market+' closing card fits the mobile panel');
+  await page.setViewportSize({width:1280,height:720});
+  const states=await page.evaluate(async({market,base})=>{
+    const {mountBoxClose}=await import(new URL('box-close/card.mjs',base).href);
+    const host=document.createElement('div'), card=mountBoxClose(host,market);
+    const ctx={record:{contract:market+'1!'},date:'2026-11-27',window:{minute:510,endMinute:960},
+      bounds:{upper:100,lower:90,nyResearchMethod:'Own Wide'},asOfMinute:785,clockClose:t=>t===780?105:null};
+    async function read(context,signal){card.begin(context);await card.update(context,signal);return host.textContent;}
+    const wick={status:'breach',minute:605,observation:{side:'D',signalType:'WICK_ONLY'}};
+    return [await read(ctx,wick),await read({...ctx,clockClose:()=>null},wick),
+      await read({...ctx,asOfMinute:960,clockClose:t=>t===960?95:null},wick),
+      await read({...ctx,asOfMinute:960,clockClose:()=>null},wick),
+      await read({...ctx,bounds:{...ctx.bounds,nyResearchMethod:'Custom'}},wick),
+      await read({...ctx,date:'2022-01-03'},{status:'waiting'}),
+      await read({...ctx,replay:true,asOfMinute:960,clockClose:t=>t===960?95:null},wick),
+      host.querySelector('details')?.open];
+  },{market,base});
+  assert.match(states[0],/wick outside, closed inside/);
+  assert.match(states[0],/13:00 NY · Already above the upper edge/);
+  assert.match(states[1],/13:00 NY close unverified/);
+  assert.match(states[2],/16:00 NY close · Inside the box/);
+  assert.match(states[3],/final close unverified/);
+  assert.match(states[4],/custom New York box/);
+  assert.match(states[5],/No earlier studied boxes/);
+  assert.match(states[6],/^At the window open/);
+  assert.match(states[6],/Review the recorded window.*16:00 NY close · Inside the box/);
+  assert.equal(states[7],false);
+  console.log(market+' window-open odds, automatic first breach, 20-minute return and mobile timing detail verified.');
+}
 async function checkMarket(browser,[market,path,open,avr,prefix]){
   const context=await browser.newContext({timezoneId:'America/New_York',permissions:['clipboard-read','clipboard-write']});
   try {
@@ -82,6 +135,7 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
       assert.ok(await page.getByRole('heading',{name,exact:true}).first().isVisible(),market+' '+name);
     }
     console.log(market+' 05:00 NY, open '+open+', AVR '+avr+', containment and copied code verified.');
+    await checkBoxEnd(page,market);
     await checkNyExtensions(page,market,path);
   } finally {await context.close();}
 }
