@@ -69,7 +69,7 @@ const breachStatus = {
 export function mountSessionFollowup(host, {market, loadResearch, historyURL}) {
   const endpoint = reading('Next-window continuation');
   const breach = reading('After the first breach');
-  const closing = reading('Where will this box close?');
+  const closing = reading('Inside or outside');
   const boxClose = mountBoxClose(closing.detail, market);
   host.append(element('h2', '', 'Continuation & first breach'), endpoint.root, breach.root, closing.root);
   let research, revision = 0;

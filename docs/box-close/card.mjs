@@ -92,7 +92,7 @@ export function mountBoxClose(detail,market,load=loadStudy) {
       if(!rows.length){status('No earlier studied boxes for this market, window and date.');return;}
       const outlook=boxEndOutlook(rows,{start,end,signal,kind});
       const title=kind?(kind[0]==='U'?'Upper':'Lower')+' first breach · '+(kind[1]==='C'?'closed outside':'wick outside, closed inside')+' at '+clock(signal.minute):
-        'At the window open';
+        'Window-open odds';
       const state=signal?.status==='unbreached'?'No wick breach through '+clock(signal.minute)+' NY.':messages[signal?.status];
       const open=detail.querySelector('.box-close-details')?.open===true;
       const reviewOpen=detail.querySelector('.box-close-review')?.open===true;
@@ -100,7 +100,7 @@ export function mountBoxClose(detail,market,load=loadStudy) {
       detail.replaceChildren(node('p','research-state',title),node('p','compact-note',context));
       if(!kind && state)detail.append(node('p','compact-note',state));
       detail.append(metricGrid(outlook.metrics));
-      if(outlook.outside)detail.append(node('p','compact-note','Either edge · '+sampleText(outlook.outside)));
+      if(outlook.outside)detail.append(node('p','compact-note','Close outside either edge · '+sampleText(outlook.outside)));
       if(ctx.replay && (recorded || recordedEnd)){
         const review=node('details','box-close-details box-close-review');review.open=reviewOpen;
         review.append(node('summary','','Review the recorded window'));
@@ -127,7 +127,8 @@ export function mountBoxClose(detail,market,load=loadStudy) {
           more.append(detailLine(clock(t)+' NY · '+ref.label,ref.metrics));
         }
       });
-      more.append(node('p','compact-note','Historical half-hour results. The main percentages use the full window.'));
+      const basis=kind?'The main odds use the first breach’s side and closing behavior across all half-hours.':'The main odds stay at their window-open values until the first breach is confirmed.';
+      more.append(node('p','compact-note',basis));
       detail.append(more);
     }catch{
       if(rev!==revision)return;

@@ -46,7 +46,8 @@ async function checkNyExtensions(page, market, path) {
   console.log(market+' Tail event links and 08:30–16:00 NY extension results verified.');
 }
 async function checkBoxEnd(page,market) {
-  const section=page.locator('.followup-reading').filter({has:page.getByRole('heading',{name:'Where will this box close?'})});
+  const section=page.locator('.followup-reading').filter({has:page.getByRole('heading',{name:'Inside or outside',exact:true})});
+  await section.getByText('Window-open odds',{exact:true}).waitFor();
   const rate=section.locator('.research-stat').filter({has:page.getByText('Close outside either edge',{exact:true})});
   const openExpected={CL:['41.2%','483/1,171'],NQ:['39.3%','451/1,149'],ES:['39.3%','472/1,200'],GC:['34.3%','397/1,158']}[market];
   await rate.getByText(openExpected[0],{exact:true}).waitFor();
@@ -93,7 +94,7 @@ async function checkBoxEnd(page,market) {
   assert.match(states[3],/final close unverified/);
   assert.match(states[4],/custom New York box/);
   assert.match(states[5],/No earlier studied boxes/);
-  assert.match(states[6],/^At the window open/);
+  assert.match(states[6],/^Window-open odds/);
   assert.match(states[6],/Review the recorded window.*16:00 NY close · Inside the box/);
   assert.equal(states[7],false);
   console.log(market+' window-open odds, automatic first breach, 20-minute return and mobile timing detail verified.');
@@ -117,12 +118,13 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
     await page.goto(base+path+'?instrument='+market,{waitUntil:'domcontentloaded'});
     const card=page.locator('#window-0500');
     const copy=card.getByRole('button',{name:'Copy forecast code'});
-    await card.locator('.session-board-source').filter({hasText:/05:00 NY.*2026-11-27/}).waitFor({timeout:90000});
+    await card.locator('.session-board-source').filter({hasText:/TradingView.*1!.*05:00 NY.*2026-11-27/}).waitFor({timeout:90000});
     assert.equal(await page.locator('.session-board-window:visible').count(),1);
     assert.match(await card.locator('h2').innerText(),/05:00–08:30/);
-    const values=await card.locator('.session-board-check dd').allTextContents();
+    const values=await card.locator('.session-board-check dd').evaluateAll(cells=>cells.map(cell=>(cell.querySelector('.forecast-text-readable')??cell).textContent));
     assert.deepEqual(values.map(v=>Number(v.replaceAll(',',''))),[open,avr]);
-    assert.match(await card.locator('.session-board-containment dd').innerText(),/^\d+(\.\d+)?%$/);
+    const containment=await card.locator('.session-board-containment dd').evaluate(cell=>(cell.querySelector('.forecast-text-readable')??cell).textContent);
+    assert.match(containment,/^\d+(\.\d+)?%$/);
     await card.getByText('Mean added range',{exact:true}).waitFor();
     await page.waitForFunction(()=>!document.querySelector('#window-0500 .session-board-export button').disabled);
     await copy.click();
