@@ -43,6 +43,7 @@ export function boxEndOutlook(rows,{signal,kind,start,end}) {
   const same=count(slice,r=>r[1]===kind[0]);
   const timing=[rate('Close inside',count(slice,r=>r[1]==='I'),slice.length),rate('Close on breakout side',same,slice.length)];
   if(kind[1]==='C')timing.push(rate('Move farther from next bar open',count(slice,r=>r[4]===1),slice.length));
+  timing.push(rate(kind[0]==='U'?'Close below opposite edge':'Close above opposite edge',count(slice,r=>r[1]!==kind[0] && r[1]!=='I'),slice.length));
   return {metrics:endpointRates(cohort,kind),outside:rate('Close outside either edge',count(cohort,r=>r[1]!=='I'),cohort.length),bucket,timing};
 }
 // A price at a later time cannot establish the side at the snapshot.

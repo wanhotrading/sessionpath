@@ -52,6 +52,21 @@ async function checkBoxEnd(page,market) {
   const openExpected={CL:['41.2%','483/1,171'],NQ:['39.3%','451/1,149'],ES:['39.3%','472/1,200'],GC:['34.3%','397/1,158']}[market];
   await rate.getByText(openExpected[0],{exact:true}).waitFor();
   assert.ok((await rate.innerText()).includes(openExpected[1]));
+  const graph=section.getByRole('region',{name:'Probabilities by observation time'});
+  const slider=graph.getByRole('slider');
+  const cell=(id)=>graph.locator('article[data-outcome="'+id+'"]');
+  await slider.focus();await slider.press('End');
+  for(let i=0;i<12;i++)await slider.press('ArrowLeft');
+  assert.match(await slider.getAttribute('aria-valuetext'),/07:30 NY/);
+  const counts={CL:[30,346,23,53,258,399],NQ:[46,368,31,77,271,445],ES:[62,417,41,103,304,520],GC:[47,464,52,99,327,563]}[market];
+  for(const [i,id] of ['U','I','D','outside','untouched'].entries()){
+    assert.equal(await cell(id).locator('strong').innerText(),(100*counts[i]/counts[5]).toFixed(1)+'%');
+    assert.match(await cell(id).innerText(),new RegExp(counts[i]+'/'+counts[5]+' windows'));
+  }
+  const rect=await slider.boundingBox();await slider.click({position:{x:rect.width*.5,y:rect.height*.45}});
+  assert.match(await slider.getAttribute('aria-valuetext'),/06:45 NY/);
+  await graph.getByRole('button',{name:'Follow observation'}).click();
+  assert.match(await slider.getAttribute('aria-valuetext'),/05:00 NY/);
   const {records}=JSON.parse(await readFile(resolve('docs/assistant-historical-inputs.json'),'utf8'));
   const date='2026-11-27';
   const snapshots=records.filter(r=>r.market===market && r.date===date).map(r=>r.snapshot);
@@ -60,12 +75,24 @@ async function checkBoxEnd(page,market) {
       alreadyReached:{reach120:false,reach130:false}}
   }}));
   await page.evaluate(packet=>document.dispatchEvent(new CustomEvent('sessionpath:verified-checkpoints',{detail:packet})),{
-    market,session_date:date,source_symbol:market+'1!',observed_at:'2026-11-27T11:35:00.000Z',research_through:395,snapshots
+    market,session_date:date,source_symbol:market+'1!',observed_at:'2026-11-27T11:35:00.000Z',research_through:395,
+    last_price:snapshots.find(s=>s.cutoff==='05:00').reference_price,snapshots
   });
   await section.getByText('Upper first breach · closed outside at 05:35',{exact:true}).waitFor();
+  await graph.getByText('Verified observation · 06:35 NY',{exact:true}).waitFor();
+  assert.match(await graph.locator('.bc-scope').innerText(),/inside the box at observation/);
+  await graph.getByText('Explore conditions',{exact:true}).click();
+  await graph.getByLabel('First breach by observation').selectOption('anyBreach');
+  assert.match(await graph.locator('.bc-scope').innerText(),/Any single-sided first breach/);
+  await slider.press('Home');await graph.getByText('No earlier windows match at this time.',{exact:true}).waitFor();
+  await graph.getByRole('button',{name:'Follow observation'}).click();
   await section.getByText('Timing detail',{exact:true}).click();
   await section.getByText('05:30–06:00 NY · first breach candle opened',{exact:true}).waitFor();
   assert.ok((await section.innerText()).includes('Move farther from next bar open'));
+  if(market==='CL'){
+    const first=section.locator('.box-close-reference').filter({has:page.getByText('At the first breach · all breach times',{exact:true})});
+    assert.match(await first.innerText(),/58\.9% · 129\/219/);assert.match(await first.innerText(),/5\.0% · 11\/219/);
+  }
   const original=page.locator('.followup-reading').filter({has:page.getByRole('heading',{name:'After the first breach',exact:true})});
   await original.getByText('Close back inside within 20 minutes',{exact:true}).waitFor();
   await page.setViewportSize({width:390,height:844});
@@ -97,6 +124,16 @@ async function checkBoxEnd(page,market) {
   assert.match(states[6],/^Window-open odds/);
   assert.match(states[6],/Review the recorded window.*16:00 NY close · Inside the box/);
   assert.equal(states[7],false);
+  const recovery=await page.evaluate(async({market,base})=>{
+    const {mountBoxClose}=await import(new URL('box-close/card.mjs',base).href);
+    const root=document.createElement('div'),mounted=mountBoxClose(root,market);
+    const ctx={record:{contract:market+'1!'},date:'2026-11-27',window:{minute:300,endMinute:510},bounds:{upper:110,lower:90},asOfMinute:452};
+    async function show(context,signal){mounted.begin(context);await mounted.update(context,signal);return [root.querySelector('.bc-state').textContent,root.querySelector('article[data-outcome="I"] strong').textContent];}
+    return [await show(ctx,{status:'unbreached',minute:450}),await show({...ctx,asOfMinute:460},{status:'gap'}),await show({...ctx,date:'2026-11-28'},{status:'gap'})];
+  },{market,base});
+  const insideAt0730=(100*counts[1]/counts[5]).toFixed(1)+'%';
+  assert.deepEqual(recovery[0],['Verified observation · 07:30 NY',insideAt0730]);
+  assert.deepEqual(recovery[1],recovery[0]);assert.match(recovery[2][0],/Window-open reference · 05:00 NY/);
   console.log(market+' window-open odds, automatic first breach, 20-minute return and mobile timing detail verified.');
 }
 async function checkMarket(browser,[market,path,open,avr,prefix]){
