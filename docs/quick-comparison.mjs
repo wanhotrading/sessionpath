@@ -5,7 +5,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const CHART_PATH = /^(?:(?:es|gc)\/)?charts\/(?:[a-z0-9._-]+\/)*[a-z0-9._-]+\.(?:png|jpe?g|webp)$/i;
 const PREVIEW_NAME = /^\d{4}-\d{2}-\d{2}-[0-9a-f]{12}\.webp$/;
 
-export function comparisonCandidates(days, { date, year, choices, results }, allOutcomes = false) {
+export function comparisonCandidates(days, { date, year, choices, results }, allOutcomes = true) {
   const selected = results.filter(({ session }) => choices[session.id]);
   if (!selected.length) return { matches: [], outcome: null, hasSelection: false };
   const next = results[results.indexOf(selected.at(-1)) + 1];
@@ -20,7 +20,7 @@ export function comparisonCandidates(days, { date, year, choices, results }, all
     (!next || day.phaseComplete?.[next.session.id] &&
       next.bins.some(bin => day.phaseTags?.includes(next.session.id + ':' + bin.id))))
     .sort((a, b) => b.date.localeCompare(a.date));
-  return { matches, outcome, hasSelection: true };
+  return { matches, next, outcome, hasSelection: true };
 }
 
 function dayScreenshots(archive) {
@@ -56,12 +56,12 @@ async function fetchPreviewArchive(market) {
   return images;
 }
 
-function makeCard({ day, image }, index, lazy) {
+function makeCard({ day, image, outcomeLabel }, index, lazy) {
   const card = document.createElement('button');
   card.type = 'button';
   card.className = 'quick-comparison-card';
   card.dataset.chartIndex = index;
-  card.setAttribute('aria-label', 'Enlarge chart for ' + day.date);
+  card.setAttribute('aria-label', ['Enlarge chart for ' + day.date, outcomeLabel].filter(Boolean).join(' · '));
   const chart = document.createElement('img');
   chart.alt = 'Session chart for ' + day.date;
   chart.loading = lazy ? 'lazy' : 'eager';
@@ -75,7 +75,13 @@ function makeCard({ day, image }, index, lazy) {
   date.textContent = day.date;
   const contract = document.createElement('span');
   contract.textContent = image.contract || day.contract || '';
-  caption.append(date, contract);
+  caption.append(date);
+  if (outcomeLabel) {
+    const outcome = document.createElement('span');
+    outcome.textContent = outcomeLabel;
+    caption.append(outcome);
+  }
+  caption.append(contract);
   card.append(chart, caption);
   return card;
 }
@@ -101,7 +107,7 @@ export function mountQuickComparison(after, { market, loadArchive, getDays }) {
       <div class="quick-comparison-summary">
         <h2 id="quick-comparison-title">Compare similar days</h2>
         <p class="quick-comparison-coverage" role="status"></p>
-        <label class="quick-comparison-scope" hidden><input type="checkbox" class="quick-comparison-all-tags"> All next-session outcomes</label>
+        <label class="quick-comparison-scope" hidden><input type="checkbox" class="quick-comparison-top-only"> <span></span></label>
       </div>
       <div class="quick-comparison-navigation" hidden>
         <button type="button" class="quiet quick-comparison-back" hidden>Back to grid</button>
@@ -122,7 +128,8 @@ export function mountQuickComparison(after, { market, loadArchive, getDays }) {
   document.body.append(panel);
   const coverage = panel.querySelector('.quick-comparison-coverage');
   const scope = panel.querySelector('.quick-comparison-scope');
-  const allTags = panel.querySelector('.quick-comparison-all-tags');
+  const topOnly = scope.querySelector('input');
+  const scopeLabel = scope.querySelector('span');
   const controls = panel.querySelector('.quick-comparison-navigation');
   const position = panel.querySelector('.quick-comparison-position');
   const previous = panel.querySelector('.quick-comparison-previous');
@@ -177,7 +184,7 @@ export function mountQuickComparison(after, { market, loadArchive, getDays }) {
   }
 
   function showDetail(index) {
-    const { day, image } = charts[index];
+    const { day, image, outcomeLabel } = charts[index];
     const entering = current === null;
     current = index;
     page = Math.floor(index / PAGE_SIZE);
@@ -185,7 +192,7 @@ export function mountQuickComparison(after, { market, loadArchive, getDays }) {
     detail.hidden = false;
     detailImage.src = image.url;
     detailImage.alt = 'Full TradingView chart for ' + day.date;
-    detailLabel.textContent = [day.date, image.contract || day.contract].filter(Boolean).join(' · ');
+    detailLabel.textContent = [day.date, outcomeLabel, image.contract || day.contract].filter(Boolean).join(' · ');
     original.href = image.url;
     updateNavigation();
     if (entering) back.focus();
@@ -207,20 +214,26 @@ export function mountQuickComparison(after, { market, loadArchive, getDays }) {
     if (!panel.open || closing) return;
     const days = getDays();
     const ready = Boolean(selection && days);
-    const { matches, outcome, hasSelection } = ready
-      ? comparisonCandidates(days, selection, allTags.checked) : { matches: [] };
+    const { matches, next, outcome, hasSelection } = ready
+      ? comparisonCandidates(days, selection, !topOnly.checked) : { matches: [] };
     scope.hidden = !outcome;
-    const result = matches.flatMap(day => images.has(day.date) ? [{ day, image: images.get(day.date) }] : []);
+    if (outcome) scopeLabel.textContent = 'Show only ' + outcome.session + ' · ' + outcome.label;
+    const result = matches.filter(day => images.has(day.date)).map(day => ({
+      day, image: images.get(day.date),
+      outcomeLabel: next?.bins.find(bin => day.phaseTags.includes(next.session.id + ':' + bin.id))?.label,
+    }));
     const checking = result.length < matches.length && !originalsSettled;
     if (checking && previewsSettled) prepareOriginals();
     const coverageText = result.length.toLocaleString() + ' of ' + matches.length.toLocaleString() + ' matched days have screenshots.';
     const message = !ready ? 'Loading Session paths history…' :
       !hasSelection ? 'Select a Session paths outcome to find similar days.' :
       !matches.length ? 'No historical days match the selected Session paths outcomes.' :
-      (outcome && !allTags.checked ? outcome.session + ' · ' + outcome.label + '. ' : '') +
+      (outcome && topOnly.checked
+        ? outcome.session + ' · ' + outcome.label + ' on ' + matches.length.toLocaleString() + ' of ' + next.n.toLocaleString() + ' matching days. '
+        : next ? 'All ' + next.session.name + ' outcomes. ' : '') +
         (checking ? result.length ? coverageText + ' Checking for more…' : 'Loading archived screenshots…' : coverageText);
     if (coverage.textContent !== message) coverage.textContent = message;
-    const key = result.map(({ day, image }) => day.date + '|' + (image.preview || image.url)).join('\n');
+    const key = result.map(({ day, image, outcomeLabel }) => [day.date, image.preview || image.url, outcomeLabel].join('|')).join('\n');
     if (key === signature) return;
     const selectedDate = charts[current]?.day.date;
     signature = key;
@@ -238,7 +251,7 @@ export function mountQuickComparison(after, { market, loadArchive, getDays }) {
     scheduled = true;
     requestAnimationFrame(() => { scheduled = false; render(); });
   }
-  allTags.addEventListener('change', refresh);
+  topOnly.addEventListener('change', refresh);
 
   function motionEnabled() {
     return !reduced.matches && !document.body.classList.contains('motion-paused');
@@ -262,6 +275,7 @@ export function mountQuickComparison(after, { market, loadArchive, getDays }) {
 
   function openComparison() {
     if (panel.open) return;
+    topOnly.checked = false;
     const anchor = toggle.getBoundingClientRect();
     panel.showModal();
     toggle.setAttribute('aria-expanded', 'true');
