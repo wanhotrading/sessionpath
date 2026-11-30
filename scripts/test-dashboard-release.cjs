@@ -10,6 +10,45 @@ const cases = [
   ['CL','',85.66,2.214,'SP6'],['NQ','',26717.5,801.3,'SPNQ'],
   ['ES','es/',7320.5,157.8,'SPES'],['GC','gc/',3701.6,69.48,'SPGC']
 ];
+async function checkComparison(page) {
+  // Preview indexes are built in the publish job. Use its four real CL records
+  // here while exercising the candidate's own historical data and dashboard.
+  const examples = [
+    ['2026-03-25', 'charts/captures/CL/2026-03-25-CLK2026-overview.png', 'Up finish'],
+    ['2026-01-09', 'charts/captures/CL/2026-01-09-CLG2026-overview.png', 'Down finish'],
+    ['2025-01-15', 'charts/783.png', 'Up finish'],
+    ['2022-08-05', 'charts/153.png', 'Up then pullback'],
+  ];
+  await page.route('**/charts/previews/v1/CL/index.json', route => route.fulfill({json: {
+    version: 1, market: 'CL', images: examples.map(([date,src]) => ({date,src})),
+  }}));
+  const open = page.getByRole('button', {name:'Compare similar days'});
+  const dialog = page.getByRole('dialog', {name:'Compare similar days'});
+  const close = dialog.getByRole('button', {name:'Close comparison'});
+  await open.click();
+  await dialog.getByText('Select a Session paths outcome to find similar days.').waitFor();
+  await close.click();
+  await dialog.waitFor({state:'hidden'});
+  await page.getByRole('checkbox', {name:'Explore sequences'}).check();
+  await page.getByRole('combobox', {name:'ASIA observed outcome'}).selectOption('UP_FINISH');
+  await page.getByRole('combobox', {name:'LONDON observed outcome'}).selectOption('DROP_RECOVERY');
+  await page.getByText('4 matching windows · small sample', {exact:true}).waitFor();
+  await open.click();
+  const all = dialog.getByText('All New York outcomes. 4 of 4 matched days have screenshots.');
+  await all.waitFor();
+  const cards = dialog.getByRole('button', {name:/^Enlarge chart for/});
+  assert.deepEqual(await cards.evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label'))),
+    examples.map(([date,,outcome]) => 'Enlarge chart for ' + date + ' · ' + outcome));
+  await dialog.getByRole('checkbox', {name:'Show only New York · Up finish'}).check();
+  await dialog.getByText('New York · Up finish on 2 of 4 matching days. 2 of 2 matched days have screenshots.').waitFor();
+  assert.equal(await cards.count(), 2);
+  await close.click();
+  await dialog.waitFor({state:'hidden'});
+  await open.click();
+  await all.waitFor();
+  await close.click();
+  await dialog.waitFor({state:'hidden'});
+}
 async function checkNyExtensions(page, market, path) {
   await page.getByRole('button', {name:'Open tools', exact:true}).click();
   const tools = page.getByRole('dialog', {name:'Tools', exact:true});
@@ -175,6 +214,7 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
     }
     console.log(market+' 05:00 NY, open '+open+', AVR '+avr+', containment and copied code verified.');
     await checkBoxEnd(page,market);
+    if(market==='CL') await checkComparison(page);
     await checkNyExtensions(page,market,path);
   } finally {await context.close();}
 }
@@ -189,4 +229,3 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
    for(const sample of cases)await checkMarket(browser,sample);
  }finally{await browser?.close();server?.kill();await rm(dir,{recursive:true,force:true});}
 })().catch(error=>{console.error(error);process.exitCode=1;});
-

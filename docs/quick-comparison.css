@@ -46,6 +46,13 @@ html:has(body.session-board-active #quick-comparison-results[open]) { overflow: 
 
 .quick-comparison-summary h2 { margin: 0 0 3px; font-size: clamp(17px, 1.6vw, 23px); }
 .quick-comparison-coverage { margin: 0; color: #bbb4d1; font-size: .8rem; }
+#quick-comparison-results .quick-comparison-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  cursor: pointer;
+}
+#quick-comparison-results .quick-comparison-scope input { width: auto; margin: 0; }
 
 .quick-comparison-navigation {
   display: flex;
