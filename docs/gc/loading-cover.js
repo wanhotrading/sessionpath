@@ -5,6 +5,23 @@
  const title=document.getElementById('loading-title'),typed=document.getElementById('loading-typed');
  const transferKey='sessionpath-loading-transition';
  const markets={CL:{name:'Crude oil'},NQ:{name:'Nasdaq 100'},ES:{name:'S&P 500'},GC:{name:'Gold'}};
+ const art=cover.querySelector('.loading-artwork');
+ const requestedMarket=new URL(location.href).searchParams.get('instrument');
+ const entryMarket=cover.dataset.entryMarket||(Object.hasOwn(markets,requestedMarket)?requestedMarket:null);
+ function syncArtwork(){
+  cover.toggleAttribute('data-art-ready',art.complete&&art.naturalWidth>0&&art.currentSrc===art.src);
+ }
+ art.addEventListener('load',syncArtwork);
+ art.addEventListener('error',syncArtwork);
+ function setArtwork(market){
+  const file=(market||'center').toLowerCase()+'-v1.webp';
+  const source=art.dataset.folder+file;
+  if(art.getAttribute('src')!==source){
+   cover.removeAttribute('data-art-ready');
+   art.src=source;
+  }
+  syncArtwork();
+ }
  const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches||root.classList.contains('motion-paused')||document.body.classList.contains('motion-paused');
  const typingDuration = 815;
  const fadeOutDuration = 550;
@@ -85,6 +102,7 @@
 
  function present(market, elapsed = 0, sound = false) {
   clearTimeout(typeTimer);
+  setArtwork(market);
   const info = markets[market];
   const text = info?.name || 'SessionPath center';
   title.setAttribute('aria-label', text);
@@ -169,10 +187,10 @@
  document.addEventListener('DOMContentLoaded',()=>{lock();state();},{once:true});
  new MutationObserver(state).observe(root,{attributes:true,attributeFilter:['data-startup']});
  // A history-restored page must not retain the outgoing market's black cover.
- window.addEventListener('pageshow',event=>{if(event.persisted){navigating=false;show();state();}});
+ window.addEventListener('pageshow',event=>{if(event.persisted){navigating=false;show(entryMarket);state();}});
  let transfer=null;try{transfer=JSON.parse(sessionStorage.getItem(transferKey)||'null');sessionStorage.removeItem(transferKey);}catch{}
  const age=transfer?Date.now()-transfer.at:Infinity;
  if(transfer&&markets[transfer.market]&&age>=0&&age<15000&&new URL(location.href).searchParams.get('instrument')===transfer.market)show(transfer.market,age);
- else show();
+ else show(entryMarket);
  state();
 })();
