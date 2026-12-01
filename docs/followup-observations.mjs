@@ -1,4 +1,4 @@
-const EPS = 1e-8;
+export {scanSessionBox as firstCompletedBreach} from './box-close/observations.mjs';
 const BAR_MINUTES = 5;
 
 export const contractSymbol = contract => contract?.split(':').at(-1);
@@ -24,19 +24,4 @@ function readBar(values, index, scale) {
 
 export function completedEndpointClose(record, minute, barAt, exactClose) {
   return barAt?.(minute)?.close ?? exactClose ?? (minute === 510 && record.snapshot.london_complete ? record.snapshot.london_close : null);
-}
-
-export function firstCompletedBreach({start, end, through, bounds, barAt}) {
-  const last = Math.min(end, through);
-  if (last < start + BAR_MINUTES) return {status: 'waiting'};
-  if (!barAt) return {status: 'unavailable'};
-  for (let minute = start + BAR_MINUTES; minute <= last; minute += BAR_MINUTES) {
-    const bar = barAt(minute);
-    if (!bar) return {status: 'gap'};
-    const upper = bar.high > bounds.upper + EPS;
-    const lower = bar.low < bounds.lower - EPS;
-    if (upper && lower) return {status: 'ambiguous', minute};
-    if (upper || lower) return {status: 'breach', minute, bar};
-  }
-  return {status: 'unbreached', minute: last};
 }

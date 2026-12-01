@@ -86,7 +86,9 @@ async function checkNyExtensions(page, market, path) {
 }
 async function checkBoxEnd(page,market) {
   const section=page.locator('.followup-reading').filter({has:page.getByRole('heading',{name:'Inside or outside',exact:true})});
+  const touchAlert=page.locator('#research-followup .box-ud75-alert');
   await section.getByText('Window-open odds',{exact:true}).waitFor();
+  assert.ok(await touchAlert.isHidden());
   const rate=section.locator('.research-stat').filter({has:page.getByText('Close outside either edge',{exact:true})});
   const openExpected={CL:['41.2%','483/1,171'],NQ:['39.3%','451/1,149'],ES:['39.3%','472/1,200'],GC:['34.3%','397/1,158']}[market];
   await rate.getByText(openExpected[0],{exact:true}).waitFor();
@@ -110,7 +112,8 @@ async function checkBoxEnd(page,market) {
   const date='2026-11-27';
   const snapshots=records.filter(r=>r.market===market && r.date===date).map(r=>r.snapshot);
   await page.route('**/api/followup?*',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{
-    market,date,cutoff:'05:00',status:'breach',minute:335,observation:{side:'U',signalType:'CLOSE_OUTSIDE',strengthPercent:2,
+    market,date,cutoff:'05:00',status:'breach',minute:335,touch75:{minute:330,side:'U',zone:'U',beforeBreach:true},
+    observation:{side:'U',signalType:'CLOSE_OUTSIDE',strengthPercent:2,
       alreadyReached:{reach120:false,reach130:false}}
   }}));
   await page.evaluate(packet=>document.dispatchEvent(new CustomEvent('sessionpath:verified-checkpoints',{detail:packet})),{
@@ -118,6 +121,8 @@ async function checkBoxEnd(page,market) {
     last_price:snapshots.find(s=>s.cutoff==='05:00').reference_price,snapshots
   });
   await section.getByText('Upper first breach · closed outside at 05:35',{exact:true}).waitFor();
+  await touchAlert.waitFor();
+  assert.match(await touchAlert.innerText(),/^Upper 75% reached at 05:30 NY · \d+\.\d% close outside at touch$/);
   await graph.getByText('Verified observation · 06:35 NY',{exact:true}).waitFor();
   assert.match(await graph.locator('.bc-scope').innerText(),/inside the box at observation/);
   await graph.getByText('Explore conditions',{exact:true}).click();
@@ -173,6 +178,29 @@ async function checkBoxEnd(page,market) {
   const insideAt0730=(100*counts[1]/counts[5]).toFixed(1)+'%';
   assert.deepEqual(recovery[0],['Verified observation · 07:30 NY',insideAt0730]);
   assert.deepEqual(recovery[1],recovery[0]);assert.match(recovery[2][0],/Window-open reference · 05:00 NY/);
+  const inner=await page.evaluate(async({market,base})=>{
+    const {mountBoxClose}=await import(new URL('box-close/card.mjs',base).href);
+    const root=document.createElement('div'), alert=document.createElement('p');
+    const card=mountBoxClose(root,market,undefined,alert);
+    const ctx={record:{contract:market+'1!'},date:'2026-11-27',window:{minute:300,endMinute:510},
+      bounds:{upper:110,lower:90},asOfMinute:331};
+    const touch={minute:330,side:'D',zone:'D',beforeBreach:true};
+    const update=async(context,signal)=>{card.begin(context);await card.update(context,signal);return {
+      label:alert.textContent, hidden:alert.hidden, scope:root.querySelector('.bc-scope')?.textContent,
+      outside:root.querySelector('article[data-outcome="outside"] strong')?.textContent
+    };};
+    return [await update(ctx,{status:'unbreached',minute:330,touch75:touch,zone75:'D'}),
+      await update({...ctx,asOfMinute:346},{status:'unbreached',minute:345,touch75:touch,zone75:'C'}),
+      await update({...ctx,asOfMinute:351},{status:'gap'}),
+      await update({...ctx,replay:true},{status:'unbreached',minute:330,touch75:touch,zone75:'D'}),
+      await update({...ctx,date:'2026-11-28'},{status:'waiting'})];
+  },{market,base});
+  assert.equal(inner[0].label,'Lower 75% reached at 05:30 NY · '+inner[0].outside+' close outside at touch');
+  assert.match(inner[0].scope,/First 75% touch/);
+  assert.equal(inner[1].label,inner[0].label);
+  assert.match(inner[1].scope,/75% reached by observation · Close in center/);
+  assert.deepEqual(inner[2],inner[1]);
+  assert.equal(inner[3].hidden,true);assert.equal(inner[4].hidden,true);
   console.log(market+' window-open odds, automatic first breach, 20-minute return and mobile timing detail verified.');
 }
 async function checkMarket(browser,[market,path,open,avr,prefix]){

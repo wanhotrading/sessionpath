@@ -1,5 +1,6 @@
 import {FeedError,normalizePacket,PERSONAL_MARKETS,targetSessionDate,validDate,nyDate,nyEpoch} from './validation.mjs';
 import { summarizeOvernightTiming } from './overnight-timing.mjs';
+import { scanSessionBox } from '../../../docs/box-close/observations.mjs';
 export const PERSONAL_ORIGIN='https://wanhotrading.github.io';
 export const MAX_BODY_BYTES=16384;
 const encoder=new TextEncoder();
@@ -47,26 +48,26 @@ function followupQuery(url,now){
 }
 export function verifiedFirstBreach(packet,{market,date,cutoff,upper,lower}){
   const range=followupWindows[cutoff];
-  if(!packet||packet.session_date!==date||packet.market!==market||!range||!packet.snapshots.some(s=>s.cutoff===cutoff))return {status:'unavailable'};
+  if(!packet||packet.session_date!==date||packet.market!==market||!range)return {status:'unavailable'};
+  const snapshot=packet.snapshots.find(s=>s.cutoff===cutoff);
+  if(!snapshot)return {status:'unavailable'};
   const [start,end]=range,bars=packet.research_bars,tick=PERSONAL_MARKETS[market];
   if(!bars?.length)return {status:'unavailable'};
   const through=Math.min(end,180+5*(bars.length/3));
-  if(through<=start)return {status:'waiting'};
-  const epsilon=1e-8,width=upper-lower;
-  for(let minute=start+5;minute<=through;minute+=5){
+  const result=scanSessionBox({start,end,through,bounds:{open:snapshot.reference_price,upper,lower},barAt(minute){
     const offset=3*((minute-180)/5-1);
-    if(bars[offset]===null)return {status:'gap'};
-    const high=bars[offset]*tick,low=bars[offset+1]*tick,close=bars[offset+2]*tick;
-    const up=high>upper+epsilon,down=low<lower-epsilon;
-    if(up&&down)return {status:'ambiguous',minute};
-    if(!up&&!down)continue;
-    const outside=close>upper+epsilon||close<lower-epsilon;
-    const reaches=factor=>up?high>=lower+factor*width-epsilon:low<=upper-factor*width+epsilon;
-    return {status:'breach',minute,observation:{side:up?'U':'D',signalType:outside?'CLOSE_OUTSIDE':'WICK_ONLY',
-      strengthPercent:outside?Math.max(0,100*(up?close-upper:lower-close)/width):null,
-      alreadyReached:{reach120:reaches(1.2),reach130:reaches(1.3)}}};
-  }
-  return {status:'unbreached',minute:through};
+    if(bars[offset]===null)return null;
+    return {high:bars[offset]*tick,low:bars[offset+1]*tick,close:bars[offset+2]*tick};
+  }});
+  if(result.status!=='breach')return result;
+  const {bar,...confirmed}=result;
+  const {high,low,close}=bar,epsilon=1e-8,width=upper-lower;
+  const up=high>upper+epsilon;
+  const outside=close>upper+epsilon||close<lower-epsilon;
+  const reaches=factor=>up?high>=lower+factor*width-epsilon:low<=upper-factor*width+epsilon;
+  return {...confirmed,observation:{side:up?'U':'D',signalType:outside?'CLOSE_OUTSIDE':'WICK_ONLY',
+    strengthPercent:outside?Math.max(0,100*(up?close-upper:lower-close)/width):null,
+    alreadyReached:{reach120:reaches(1.2),reach130:reaches(1.3)}}};
 }
 export async function sha256(value,cryptoImpl=globalThis.crypto){return Array.from(new Uint8Array(await cryptoImpl.subtle.digest('SHA-256',encoder.encode(value)))).map(b=>b.toString(16).padStart(2,'0')).join('');}
 export async function authenticateToken(token,expectedHash,cryptoImpl=globalThis.crypto){

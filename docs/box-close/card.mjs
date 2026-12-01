@@ -1,6 +1,6 @@
 import {boxEndOutlook,clock,clockMarks,earlierRows,firstKind,fixedClockReference,knownFinish,observationSide,studyMethod} from './model.mjs';
-import {mountLandmarkGraph} from './curve.mjs';
-import {verifiedLandmark} from './landmarks.mjs';
+import {mountLandmarkGraph} from './curve.mjs?v=ud75-1';
+import {firstTouchOdds,verifiedLandmark,zones75} from './landmarks.mjs?v=ud75-1';
 
 const node=(tag,cls,text)=>{
   const el=document.createElement(tag);
@@ -20,7 +20,7 @@ const messages={
   waiting:'Before the first completed candle.',
 };
 async function loadStudy(market) {
-  const response=await fetch(new URL('./'+market+'.json?v=landmarks-1',import.meta.url),{credentials:'omit',signal:AbortSignal.timeout(12000)});
+  const response=await fetch(new URL('./'+market+'.json?v=ud75-1',import.meta.url),{credentials:'omit',signal:AbortSignal.timeout(12000)});
   if(!response.ok)throw Error('Study unavailable');
   return response.json();
 }
@@ -31,9 +31,27 @@ function detailLine(label,metrics){
   return part;
 }
 
-export function mountBoxClose(detail,market,load=loadStudy) {
+function verifiedTouch75(signal,start,end,asOf){
+  const touch=signal?.touch75;
+  if(!touch || !Number.isInteger(touch.minute) || touch.minute<=start || touch.minute>Math.min(end,asOf) || touch.minute%5 ||
+     !['U','D','B'].includes(touch.side) || typeof touch.beforeBreach!=='boolean')return null;
+  if(touch.beforeBreach && !Object.hasOwn(zones75,touch.zone))return null;
+  if(Number.isInteger(signal.minute) && touch.minute>signal.minute)return null;
+  return touch;
+}
+
+export function mountBoxClose(detail,market,load=loadStudy,alert=null) {
   let scope='',view='',revision=0,loading,retryAt=0,selected='',rows,lastVerifiedSignal=null;
   const graph=mountLandmarkGraph();
+  function showTouch(touch,estimate){
+    if(!alert)return;
+    alert.hidden=!touch;
+    const side={U:'Upper 75%',D:'Lower 75%',B:'Both 75% levels'}[touch?.side];
+    const text=touch?side+' reached at '+clock(touch.minute)+' NY'+
+      (estimate?' · '+(100*estimate.probabilities.outside).toFixed(1)+'% close outside at touch':''):'';
+    if(alert.textContent!==text)alert.textContent=text;
+    alert.title=estimate?estimate.matched+' exact earlier matches, weighted toward '+estimate.reference+' earlier unbreached windows.':'';
+  }
   const status=text=>detail.replaceChildren(node('p','followup-status',text));
   function identity(ctx){
     if(!ctx.record || !Number.isFinite(ctx.bounds?.upper) || !Number.isFinite(ctx.bounds?.lower) || ctx.bounds.upper<=ctx.bounds.lower)return '';
@@ -42,7 +60,7 @@ export function mountBoxClose(detail,market,load=loadStudy) {
   function begin(ctx){
     const next=identity(ctx);
     if(next===scope && (next || detail.childElementCount))return;
-    scope=next;view='';lastVerifiedSignal=null;revision++;
+    scope=next;view='';lastVerifiedSignal=null;revision++;showTouch(null);
     if(!next){status('Waiting for a verified SessionPath box.');return;}
     status('Loading box-close history…');
     void update(ctx,{status:'checking'});
@@ -56,6 +74,7 @@ export function mountBoxClose(detail,market,load=loadStudy) {
     const recordedEnd=ctx.replay && ctx.asOfMinute>=end?knownFinish({exact:ctx.clockClose?.(end),signal:recorded,kind:recordedKind,end,bounds}):null;
     if(signal?.minute>Math.min(end,asOf))signal={status:'unavailable'};
     if(asOf<=start)signal={status:'waiting'};
+    const reportedTouch=verifiedTouch75(signal,start,end,asOf);
     let savedReading=false;
     if(!ctx.replay && asOf>start){
       if(['breach','unbreached','ambiguous'].includes(signal?.status))lastVerifiedSignal=signal;
@@ -65,15 +84,21 @@ export function mountBoxClose(detail,market,load=loadStudy) {
     const ended=asOf>=end;
     const kind=firstKind(signal,bounds);
     const observed=verifiedLandmark(ctx,signal,kind);
+    const touch=reportedTouch??verifiedTouch75(signal,start,end,asOf);
+    if(touch?.beforeBreach && signal?.status==='unbreached' && observed.t===signal.minute &&
+       observed.t>=touch.minute && Object.hasOwn(zones75,signal.zone75) && !ended){
+      observed.profile75={zone:signal.zone75,fresh:observed.t===touch.minute};
+    }
     const fixed=clockMarks(start).filter(t=>t<=asOf);
     const snapshots=fixed.map(t=>observationSide(t,ctx.clockClose?.(t),signal,bounds));
     const actual=ended?knownFinish({exact:ctx.clockClose?.(end),signal,kind,end,bounds}):null;
-    const key=JSON.stringify([scope,signal?.status,signal?.minute,kind,observed,savedReading,ended,actual,fixed,snapshots,Boolean(ctx.replay),recorded?.status,recorded?.minute,recordedKind,recordedEnd]);
+    const key=JSON.stringify([scope,signal?.status,signal?.minute,kind,observed,touch,savedReading,ended,actual,fixed,snapshots,Boolean(ctx.replay),recorded?.status,recorded?.minute,recordedKind,recordedEnd]);
     if(key===view)return;
     const endedText=actual?clock(end)+' NY close · '+finishLabels[actual]:clock(end)+' NY window ended · final close unverified.';
-    if(method && Date.now()<retryAt){status((ended?endedText+' ':'')+'Box-close history is temporarily unavailable.');return;}
+    if(method && Date.now()<retryAt){showTouch(touch);status((ended?endedText+' ':'')+'Box-close history is temporarily unavailable.');return;}
     view=key; const rev=++revision;
     if(!method){
+      showTouch(touch);
       status((ended?endedText+' ':'')+'No box-close study for this custom New York box.');
       return;
     }
@@ -85,6 +110,7 @@ export function mountBoxClose(detail,market,load=loadStudy) {
         rows=earlierRows(study,market,method,date);
         selected=date+'/'+method;
       }
+      showTouch(touch,touch?.beforeBreach?firstTouchOdds(rows,start,end,touch.minute,touch.zone):null);
       if(!rows.length){status((ended?endedText+' ':'')+'No earlier studied boxes for this market, window and date.');return;}
       const outlook=boxEndOutlook(rows,{start,end,signal,kind});
       const title=ended?endedText:kind?(kind[0]==='U'?'Upper':'Lower')+' first breach · '+(kind[1]==='C'?'closed outside':'wick outside, closed inside')+' at '+clock(signal.minute):
@@ -130,6 +156,7 @@ export function mountBoxClose(detail,market,load=loadStudy) {
     }catch{
       if(rev!==revision)return;
       view='';
+      showTouch(touch);
       status((ended?endedText+' ':'')+'Box-close history is temporarily unavailable.');
     }
   }

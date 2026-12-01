@@ -1,5 +1,5 @@
 import {clock} from './model.mjs';
-import {conditions,positions,outcomes,landmarkCurve} from './landmarks.mjs';
+import {conditions,positions,outcomes,landmarkCurve,zones75} from './landmarks.mjs?v=ud75-1';
 
 const svgNS='http://www.w3.org/2000/svg';
 const make=(tag,cls='',text='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=text;return el;};
@@ -14,11 +14,12 @@ function picker(label,options){
   field.append(select);return {field,select};
 }
 const format=n=>n.toLocaleString('en-US');
-const percent=(value,n)=>n?(100*value/n).toFixed(1)+'%':'—';
+const probability=(point,id)=>point.estimate75?.probabilities[id]??(point.n?point[id]/point.n:null);
+const percent=value=>value===null?'—':(100*value).toFixed(1)+'%';
 
 export function mountLandmarkGraph(){
   if(!document.getElementById('box-close-curve-styles')){
-    const link=document.createElement('link');link.id='box-close-curve-styles';link.rel='stylesheet';link.href=new URL('./curve.css',import.meta.url).href;document.head.append(link);
+    const link=document.createElement('link');link.id='box-close-curve-styles';link.rel='stylesheet';link.href=new URL('./curve.css?v=ud75-1',import.meta.url).href;document.head.append(link);
   }
   const root=make('section','bc-chart');root.setAttribute('aria-label','Probabilities by observation time');
   const top=make('div','bc-toolbar'), title=make('h4','','Probabilities by time'), reset=make('button','quiet','Follow observation');
@@ -51,30 +52,35 @@ export function mountLandmarkGraph(){
     const point=points[active],x=600*active/(points.length-1),time=clock(point.t)+' NY';
     const mode=custom?'Historical scenario':context.replay||latest.t===context.start?'Window-open reference':'Verified observation';
     state.textContent=mode+' · '+time+(point.t===context.end?' · window end':'');
-    const {kind,side}=custom??latest;
-    scope.textContent=kind==='untouched'?'Each time uses dates still untouched at that time.':conditions[kind]+' by each time · '+positions[side].toLowerCase()+' at observation.';
+    const {kind,side,profile75}=custom??latest;
+    scope.textContent=point.estimate75?(profile75.fresh?'First 75% touch at observation':'75% reached by observation')+' · '+zones75[profile75.zone]:
+      kind==='untouched'?'Each time uses dates still untouched at that time.':conditions[kind]+' by each time · '+positions[side].toLowerCase()+' at observation.';
     reset.hidden=!custom;kindField.select.value=kind;sideField.select.value=side;sideField.field.hidden=kind==='untouched';
-    sample.textContent=point.n?format(point.n)+' earlier windows'+(point.n<30?' · small sample':''):'No earlier windows match at this time.';
+    const estimate=point.estimate75;
+    sample.textContent=estimate?format(estimate.matched)+' exact matches · estimate weighted toward '+format(estimate.reference)+' earlier unbreached windows':
+      point.n?format(point.n)+' earlier windows'+(point.n<30?' · small sample':''):'No earlier windows match at this time.';
     guide.setAttribute('x1',x);guide.setAttribute('x2',x);
     for(const line of series){
-      const k=point[line.id];line.value.textContent=percent(k,point.n);line.count.textContent=point.n?format(k)+'/'+format(point.n)+' windows':'No cases';
+      const value=probability(point,line.id);
+      line.value.textContent=percent(value);
+      line.count.textContent=estimate?'Adjusted estimate':point.n?format(point[line.id])+'/'+format(point.n)+' windows':'No cases';
       line.dot.style.display=point.n && !(kind!=='untouched'&&line.id==='untouched')?'':'none';
-      line.dot.setAttribute('cx',x);line.dot.setAttribute('cy',point.n?125-120*k/point.n:125);
+      line.dot.setAttribute('cx',x);line.dot.setAttribute('cy',value===null?125:125-120*value);
     }
     svg.setAttribute('aria-valuenow',String(point.t));
-    svg.setAttribute('aria-valuetext',time+(point.n?' · '+outcomes.slice(0,3).map(([id,label])=>label+' '+percent(point[id],point.n)).join(', '):' · no matching cases'));
+    svg.setAttribute('aria-valuetext',time+(point.n?' · '+outcomes.slice(0,3).map(([id,label])=>label+' '+percent(probability(point,id))).join(', '):' · no matching cases'));
   }
   function draw(){
     const sel=custom??latest;
-    const key=sel.kind+'/'+sel.side;
+    const key=[sel.kind,sel.side,sel.profile75?.zone,sel.profile75?.fresh].join('/');
     if(signature!==key){
-      signature=key;points=landmarkCurve(context.rows,context.start,context.end,sel.kind,sel.side);
+      signature=key;points=landmarkCurve(context.rows,context.start,context.end,sel.kind,sel.side,sel.profile75);
       for(const line of series){
         let d='',connected=false;
         for(let i=0;i<points.length;i++){
           const p=points[i];
           if(!p.n){connected=false;continue;}
-          d+=(connected?'L':'M')+(600*i/(points.length-1)).toFixed(2)+' '+(125-120*p[line.id]/p.n).toFixed(2);connected=true;
+          d+=(connected?'L':'M')+(600*i/(points.length-1)).toFixed(2)+' '+(125-120*probability(p,line.id)).toFixed(2);connected=true;
         }
         line.path.setAttribute('d',d);line.path.style.display=sel.kind!=='untouched'&&line.id==='untouched'?'none':'';
       }
