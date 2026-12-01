@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {boxEndOutlook,earlierRows,firstKind,fixedClockReference,knownFinish,observationSide,studyMethod} from '../docs/box-close/model.mjs';
-import {landmarkCurve,verifiedLandmark} from '../docs/box-close/landmarks.mjs';
+import {firstTouchOdds,landmarkCurve,verifiedLandmark} from '../docs/box-close/landmarks.mjs';
 
 const windows=[['three',180,300],['five',300,510],['nyOwnWide',510,960]];
 // Counts from the independently audited November 29 by-market study.
@@ -14,6 +14,32 @@ const expected={
  GC:[[1158,427,378,233],[1158,397,370,210],[1142,417,359,210]]
 };
 const combined=[];
+test('published 75% half-hours match the audited overnight and NY count files',async()=>{
+  const study=JSON.parse(await readFile(new URL('../docs/box-close/ud75-half-hours.json',import.meta.url)));
+  assert.deepEqual(Object.keys(study.markets).sort(),['CL','ES','GC','NQ']);
+  assert.deepEqual(study.markets.CL.three.map(row=>row[1]),[382,268,134,40]);
+  assert.deepEqual(study.markets.NQ.five.map(row=>row[1]),[242,199,152,93,94,49,46]);
+  assert.deepEqual(study.markets.ES.nyOwnWide.find(row=>row[0]===570),[570,215,81,86,48]);
+  assert.deepEqual(study.markets.GC.nyPriorWide[0].slice(0,2),[510,158]);
+  for(const market of Object.values(study.markets))for(const rows of Object.values(market)){
+    assert.ok(rows.every((r,i)=>r[1]===r[2]+r[3]+r[4] && (!i || r[0]===rows[i-1][0]+30)));
+  }
+});
+
+test('75% probabilities shrink once for the close zone and once for verified touch history',()=>{
+  const r=(finish,at,zone)=>['2026-01-01',finish,finish==='I'?0:315,'-',null,[],'III',[at,at?'U':'',zone]];
+  const rows=[...Array(24).fill(r('I',0,'CCC')),...Array(6).fill(r('D',310,'UUX')),...Array(10).fill(r('U',305,'UUX'))];
+  const fresh=firstTouchOdds(rows,300,315,305,'U');
+  const reference=.4, zone=(16+50*reference)/66;
+  assert.equal(fresh.matched,10);
+  assert.equal(fresh.reference,40);
+  assert.ok(Math.abs(fresh.probabilities.outside-(10+50*zone)/60)<1e-12);
+  assert.ok(Math.abs(fresh.probabilities.outside+fresh.probabilities.I-1)<1e-12);
+  const reached=landmarkCurve(rows,300,315,'untouched','any',{zone:'U',fresh:false});
+  assert.equal(reached[2].estimate75.matched,16);
+  assert.equal(reached[3].estimate75,undefined);
+  assert.equal(firstTouchOdds(rows.slice(0,29),300,315,305,'U'),undefined);
+});
 for (const market of Object.keys(expected)) {
   const data=JSON.parse(await readFile(new URL('../docs/box-close/'+market+'.json',import.meta.url)));
   test(market+' open, first confirmed candle and replay date match the audited archive',()=>{

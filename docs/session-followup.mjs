@@ -1,6 +1,6 @@
 import {rankFollowup} from './followup-percentiles.mjs';
-import {mountBoxClose} from './box-close/card.mjs?v=landmarks-1';
-import {completedEndpointClose, firstCompletedBreach} from './followup-observations.mjs?v=2';
+import {mountBoxClose} from './box-close/card.mjs?v=ud75-1';
+import {completedEndpointClose, firstCompletedBreach} from './followup-observations.mjs?v=3';
 
 const endpointMetrics = [['hh', 'New running high'], ['ll', 'New running low'], ['both', 'Both new extremes'], ['neither', 'Neither new extreme']];
 const breachMetrics = [['return20', 'Close back inside within 20 minutes'], ['reach120', 'Later reach 1.20×'], ['reach130', 'Later reach 1.30×']];
@@ -70,8 +70,11 @@ export function mountSessionFollowup(host, {market, loadResearch, historyURL}) {
   const endpoint = reading('Next-window continuation');
   const breach = reading('After the first breach');
   const closing = reading('Inside or outside');
-  const boxClose = mountBoxClose(closing.detail, market);
-  host.append(element('h2', '', 'Continuation & first breach'), endpoint.root, breach.root, closing.root);
+  const touchAlert=element('p','box-ud75-alert');
+  touchAlert.hidden=true;
+  touchAlert.setAttribute('role','status');
+  const boxClose = mountBoxClose(closing.detail, market, undefined, touchAlert);
+  host.append(element('h2', '', 'Continuation & first breach'), endpoint.root, breach.root, touchAlert, closing.root);
   let research, revision = 0;
   const readings = new Map();
 
@@ -116,7 +119,8 @@ export function mountSessionFollowup(host, {market, loadResearch, historyURL}) {
     const id = windows[minute];
     const close = completedEndpointClose(record, minute, barAt, exactClose);
     const signal = !bounds ? null : !barAt && Number.isInteger(remoteThrough) && remoteThrough > minute ?
-      await readFirstBreach(date, window, bounds, remoteThrough) : firstCompletedBreach({start: minute, end: endMinute, through, bounds, barAt});
+      await readFirstBreach(date, window, bounds, remoteThrough) : firstCompletedBreach({start: minute, end: endMinute, through,
+        bounds:{...bounds,open:record.snapshot.reference_price},barAt});
     if (run !== revision) return;
     void boxClose.update(context, signal);
     const canReadEndpoint = minute > 180 && Number.isFinite(close) && priorBounds;

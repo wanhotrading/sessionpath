@@ -150,7 +150,8 @@ html:has(body.session-board-active):not([data-loading-cover]) { overflow-y: auto
 }
 .session-board #research-followup h2 { margin: 0; font-size: 18px; }
 .followup-reading { margin-top: 12px; }
-.followup-reading + .followup-reading { border-top: 1px solid #b4c7fa26; padding-top: 12px; }
+.followup-reading + .followup-reading, .box-ud75-alert + .followup-reading { border-top: 1px solid #b4c7fa26; padding-top: 12px; }
+.box-ud75-alert { margin: 10px 0 0; padding: 6px 9px; border-radius: 8px; border: 1px solid #d9ad6966; background: #312a24; color: #ffdeaa; font-size: 12px; line-height: 1.4; font-variant-numeric: tabular-nums; }
 .followup-reading h3 { margin: 0 0 5px; font-size: 13px; color: #e2eafa; }
 .followup-reading :is(.research-state, .compact-note, .followup-status) { margin: 0; }
 .followup-reading :is(.compact-note, .followup-status) { font-size: 12px; color: #bac9e0; }

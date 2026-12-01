@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import {levels75,closeZone75,wickSide75} from '../docs/box-close/observations.mjs';
 const source = process.argv[2];
 if (!source) throw Error('Supply the research outputs directory containing breach-timing-close.');
 const read = file => readFile(path.join(source,file.replace(/^outputs\//,'')));
@@ -17,6 +18,7 @@ async function original(file) {
 const target = new URL('../docs/box-close/',import.meta.url);
 await mkdir(target,{recursive:true});
 const otherNY = ['nyOwnExact','nyPriorWide','nyPriorExact'];
+const halfHours={};
 const epsilon = 1e-8;
 const position = (p,lo,hi) => p>hi+epsilon?'U':p<lo-epsilon?'D':'I';
 const beyond = (b,lo,hi) => b[1]>hi+epsilon || b[2]<lo-epsilon;
@@ -43,7 +45,25 @@ function describe(date,bars,start,upper,lower) {
       +next.some(b=>position(b[3],lower,upper)!=='I'),+bars.slice(i).some(b=>position(b[3],lower,upper)==='I')];
   });
   const completedCloses=bars.map(b=>position(b[3],lower,upper)).join('');
-  return [date,position(endPrice,lower,upper),at,kind,movement,clocks,completedCloses];
+  const row=[date,position(endPrice,lower,upper),at,kind,movement,clocks,completedCloses];
+  const inner=levels75({open:bars[0][0],upper,lower});
+  if(inner){
+    const sides=bars.map(([,high,low])=>wickSide75({high,low},inner));
+    const first75=sides.findIndex(Boolean);
+    const closeZones=bars.map(bar=>closeZone75(bar[3],inner)).join('');
+    row.push([first75<0?0:start+(first75+1)*5,sides[first75]||'',closeZones]);
+  }
+  return row;
+}
+function summarize75(series,start,end){
+  const slots=Array.from({length:(end-start)/30},(_,i)=>[start+30*i,0,0,0,0]);
+  for(const row of series){
+    const at=row[7]?.[0];
+    if(!at || at>=end || row[2] && row[2]<=at)continue;
+    const slot=slots[Math.floor((at-5-start)/30)];
+    slot[1]++;slot[2+'UID'.indexOf(row[1])]++;
+  }
+  return slots;
 }
 for(const folder of ['first-breach-study','es-first-breach-study','gc-first-breach-study']){
   const prefix='outputs/'+folder+'/';
@@ -78,6 +98,12 @@ for(const folder of ['first-breach-study','es-first-breach-study','gc-first-brea
     }
     const file={schema:1,market,methods};
     await writeFile(new URL(market+'.json',target),JSON.stringify(file)+'\n');
+    halfHours[market]=Object.fromEntries(Object.entries(methods).map(([method,rows])=>
+      [method,method==='three'?summarize75(rows,180,300):method==='five'?summarize75(rows,300,510):summarize75(rows,510,960)]));
     console.log(market,Object.fromEntries(Object.entries(methods).map(([k,v])=>[k,v.length])));
   }
 }
+const summary={schema:1,threshold:0.75,timeZone:'America/New_York',
+  columns:['blockStartMinute','windows','closeAbove','closeInside','closeBelow'],
+  inclusion:'First wick at 75% before a full-edge breach and before the box ends.',markets:halfHours};
+await writeFile(new URL('ud75-half-hours.json',target),JSON.stringify(summary)+'\n');

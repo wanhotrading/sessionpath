@@ -15,6 +15,49 @@ function validPriorCoverage(snapshot) {
   return [p.year,p.month,p.day].join('-') === date && Number(p.hour)*60+Number(p.minute) === 570+5*count;
 }
 
+// ../../../docs/box-close/observations.mjs
+const UD_EPSILON=1e-8;
+
+function levels75({open,upper,lower}) {
+  if (![open,upper,lower].every(Number.isFinite) || upper-open<=UD_EPSILON || open-lower<=UD_EPSILON) return null;
+  return {upper,lower,upper75:open+.75*(upper-open),lower75:open-.75*(open-lower)};
+}
+
+function closeZone75(price,levels) {
+  if (price>levels.upper+UD_EPSILON || price<levels.lower-UD_EPSILON) return 'X';
+  if (price>=levels.upper75-UD_EPSILON) return 'U';
+  if (price<=levels.lower75+UD_EPSILON) return 'D';
+  return 'C';
+}
+
+function wickSide75({high,low},levels) {
+  const upper=high>=levels.upper75-UD_EPSILON, lower=low<=levels.lower75+UD_EPSILON;
+  return upper && lower ? 'B' : upper ? 'U' : lower ? 'D' : '';
+}
+
+function scanSessionBox({start,end,through,bounds,barAt}) {
+  const last=Math.min(end,5*Math.floor(through/5));
+  if (!Number.isFinite(last) || last<start+5) return {status:'waiting'};
+  if (!barAt) return {status:'unavailable'};
+  const levels=levels75(bounds);
+  let touch75, zone75;
+  for (let minute=start+5;minute<=last;minute+=5) {
+    const bar=barAt(minute);
+    if (!bar) return touch75 ? {status:'gap',touch75} : {status:'gap'};
+    const upper=bar.high>bounds.upper+UD_EPSILON, lower=bar.low<bounds.lower-UD_EPSILON;
+    if (levels) {
+      zone75=closeZone75(bar.close,levels);
+      if (!touch75) {
+        const side=wickSide75(bar,levels);
+        if (side) touch75={minute,side,zone:zone75,beforeBreach:!upper&&!lower};
+      }
+    }
+    if (upper&&lower) return {status:'ambiguous',minute,...(touch75&&{touch75})};
+    if (upper||lower) return {status:'breach',minute,bar,...(touch75&&{touch75})};
+  }
+  return {status:'unbreached',minute:last,...(touch75&&{touch75,zone75})};
+}
+
 // recovery.mjs
 // Decode the sender's contiguous five-minute history. Only a checkpoint candle's
 // open is consumed for that checkpoint. Later OHLC is never used in its forecast.
@@ -495,26 +538,26 @@ function followupQuery(url,now){
 }
 function verifiedFirstBreach(packet,{market,date,cutoff,upper,lower}){
   const range=followupWindows[cutoff];
-  if(!packet||packet.session_date!==date||packet.market!==market||!range||!packet.snapshots.some(s=>s.cutoff===cutoff))return {status:'unavailable'};
+  if(!packet||packet.session_date!==date||packet.market!==market||!range)return {status:'unavailable'};
+  const snapshot=packet.snapshots.find(s=>s.cutoff===cutoff);
+  if(!snapshot)return {status:'unavailable'};
   const [start,end]=range,bars=packet.research_bars,tick=PERSONAL_MARKETS[market];
   if(!bars?.length)return {status:'unavailable'};
   const through=Math.min(end,180+5*(bars.length/3));
-  if(through<=start)return {status:'waiting'};
-  const epsilon=1e-8,width=upper-lower;
-  for(let minute=start+5;minute<=through;minute+=5){
+  const result=scanSessionBox({start,end,through,bounds:{open:snapshot.reference_price,upper,lower},barAt(minute){
     const offset=3*((minute-180)/5-1);
-    if(bars[offset]===null)return {status:'gap'};
-    const high=bars[offset]*tick,low=bars[offset+1]*tick,close=bars[offset+2]*tick;
-    const up=high>upper+epsilon,down=low<lower-epsilon;
-    if(up&&down)return {status:'ambiguous',minute};
-    if(!up&&!down)continue;
-    const outside=close>upper+epsilon||close<lower-epsilon;
-    const reaches=factor=>up?high>=lower+factor*width-epsilon:low<=upper-factor*width+epsilon;
-    return {status:'breach',minute,observation:{side:up?'U':'D',signalType:outside?'CLOSE_OUTSIDE':'WICK_ONLY',
-      strengthPercent:outside?Math.max(0,100*(up?close-upper:lower-close)/width):null,
-      alreadyReached:{reach120:reaches(1.2),reach130:reaches(1.3)}}};
-  }
-  return {status:'unbreached',minute:through};
+    if(bars[offset]===null)return null;
+    return {high:bars[offset]*tick,low:bars[offset+1]*tick,close:bars[offset+2]*tick};
+  }});
+  if(result.status!=='breach')return result;
+  const {bar,...confirmed}=result;
+  const {high,low,close}=bar,epsilon=1e-8,width=upper-lower;
+  const up=high>upper+epsilon;
+  const outside=close>upper+epsilon||close<lower-epsilon;
+  const reaches=factor=>up?high>=lower+factor*width-epsilon:low<=upper-factor*width+epsilon;
+  return {...confirmed,observation:{side:up?'U':'D',signalType:outside?'CLOSE_OUTSIDE':'WICK_ONLY',
+    strengthPercent:outside?Math.max(0,100*(up?close-upper:lower-close)/width):null,
+    alreadyReached:{reach120:reaches(1.2),reach130:reaches(1.3)}}};
 }
 async function sha256(value,cryptoImpl=globalThis.crypto){return Array.from(new Uint8Array(await cryptoImpl.subtle.digest('SHA-256',encoder.encode(value)))).map(b=>b.toString(16).padStart(2,'0')).join('');}
 async function authenticateToken(token,expectedHash,cryptoImpl=globalThis.crypto){
