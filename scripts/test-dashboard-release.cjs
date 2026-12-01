@@ -203,6 +203,50 @@ async function checkBoxEnd(page,market) {
   assert.equal(inner[3].hidden,true);assert.equal(inner[4].hidden,true);
   console.log(market+' window-open odds, automatic first breach, 20-minute return and mobile timing detail verified.');
 }
+async function checkCoverArt(page, name) {
+  await page.waitForFunction(file => {
+    const cover = document.getElementById('sessionpath-loading');
+    const img = cover?.querySelector('.loading-artwork');
+    return cover?.hasAttribute('data-art-ready') && img?.currentSrc.endsWith('/'+file)
+      && img.complete && img.naturalWidth === 1672 && img.naturalHeight === 941;
+  }, name+'-v1.webp');
+}
+async function checkTransitionArtwork(browser) {
+  const context = await browser.newContext({viewport:{width:390,height:844}});
+  try {
+    const page = await context.newPage();
+    await context.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin
+      ? route.continue() : route.abort());
+    // Keep the first cover visible while checking portrait framing on a cold entry.
+    let resume;
+    const gate = new Promise(resolve => { resume = resolve; });
+    const holdStartup = async route => { await gate; await route.continue(); };
+    await page.route('**/app-v5.js*', holdStartup);
+    await page.goto(base, {waitUntil:'commit'});
+    try {
+      await checkCoverArt(page,'center');
+      const art = page.locator('.loading-artwork');
+      assert.ok(await art.isVisible());
+      assert.equal(await art.evaluate(img => getComputedStyle(img).objectFit),'contain');
+    } finally { resume(); }
+    await page.locator('#sessionpath-loading').waitFor({state:'hidden',timeout:90000});
+    await page.unroute('**/app-v5.js*',holdStartup);
+    await page.getByRole('combobox',{name:'Market',exact:true}).selectOption('ES');
+    await checkCoverArt(page,'es');
+    await page.waitForURL(url => url.pathname.endsWith('/es/') && url.searchParams.get('instrument')==='ES');
+    await checkCoverArt(page,'es');
+    await page.locator('#sessionpath-loading').waitFor({state:'hidden',timeout:90000});
+    // A failed illustration must leave a readable title and a working dashboard.
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.route('**/nq-v1.webp',route=>route.abort());
+    const failed = page.waitForEvent('requestfailed',{predicate:r=>r.url().endsWith('/nq-v1.webp')});
+    await page.goto(base+'?instrument=NQ',{waitUntil:'domcontentloaded'});
+    await failed;
+    assert.equal(await page.locator('#loading-title').getAttribute('aria-label'),'Nasdaq 100');
+    assert.equal(await page.locator('#sessionpath-loading').getAttribute('data-art-ready'),null);
+    await page.locator('#sessionpath-loading').waitFor({state:'hidden',timeout:90000});
+  } finally {await context.close();}
+}
 async function checkMarket(browser,[market,path,open,avr,prefix]){
   const context=await browser.newContext({timezoneId:'America/New_York',permissions:['clipboard-read','clipboard-write']});
   try {
@@ -220,6 +264,7 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
       return route.abort();
     });
     await page.goto(base+path+'?instrument='+market,{waitUntil:'domcontentloaded'});
+    await checkCoverArt(page,market.toLowerCase());
     const card=page.locator('#window-0500');
     const copy=card.getByRole('button',{name:'Copy forecast code'});
     await card.locator('.session-board-source').filter({hasText:/TradingView.*1!.*05:00 NY.*2026-11-27/}).waitFor({timeout:90000});
@@ -254,6 +299,7 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
    server=spawn('python3',['-m','http.server','18763','--bind','127.0.0.1','--directory',dir],{stdio:'ignore'});
    for(let i=0;i<50;i++){try{if((await fetch(base)).ok)break;}catch{} await new Promise(resolve=>setTimeout(resolve,100));}
    browser=await chromium.launch({channel:'chrome',headless:true});
+   await checkTransitionArtwork(browser);
    for(const sample of cases)await checkMarket(browser,sample);
  }finally{await browser?.close();server?.kill();await rm(dir,{recursive:true,force:true});}
 })().catch(error=>{console.error(error);process.exitCode=1;});
