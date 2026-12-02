@@ -1,6 +1,7 @@
 import {FeedError,normalizePacket,PERSONAL_MARKETS,targetSessionDate,validDate,nyDate,nyEpoch} from './validation.mjs';
 import { summarizeOvernightTiming } from './overnight-timing.mjs';
 import { scanSessionBox } from '../../../docs/box-close/observations.mjs';
+import { verifiedExpansionCheckpoints } from './remaining-expansion.mjs';
 export const PERSONAL_ORIGIN='https://wanhotrading.github.io';
 export const MAX_BODY_BYTES=16384;
 const encoder=new TextEncoder();
@@ -30,8 +31,10 @@ function publicPacket(packet){
   if(!packet)return null;
   const {research_bars,...published}=packet;
   const overnight = summarizeOvernightTiming(packet);
+  const expansion = verifiedExpansionCheckpoints(packet,followupWindows);
   return {...published,
     ...(research_bars?{research_through:180+5*(research_bars.length/3)}:{}),
+    ...(expansion?{range_expansion:expansion}:{}),
     ...(overnight?{overnight_timing:overnight}:{}),
   };
 }

@@ -5,6 +5,7 @@ import { cancelForecastTextMotion, revealForecastText } from './forecast-text-mo
 import { createSavedCheckpointReader } from './saved-forecast-checkpoints.mjs?v=candle-lookback-20261127';
 import { archivedResearchBar, contractSymbol } from './followup-observations.mjs?v=2';
 import { mountSessionFollowup } from './session-followup.mjs?v=ud75-20261130';
+import { mountRemainingExpansion } from './range-expansion/panel.mjs?v=1';
 
 const windows = [
   { cutoff: '03:00', end: '05:00', minute: 180, endMinute: 300 },
@@ -116,6 +117,7 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
   actions.append(backToday);
   const grid = node('div', 'session-board-grid');
   const cards = windows.map(newCard);
+  for (const card of cards) card.expansion = mountRemainingExpansion(market, card.window);
   const left = node('div', 'session-board-left');
   left.append(...cards.map(card => card.panel));
   if (bboxPanel) left.append(bboxPanel);
@@ -228,7 +230,9 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
   }
   function updateFollowup(record, records, index, date, clock, replay) {
     const window = windows[index];
+    const card = cards[index];
     if (!record) {
+      card.expansion.update(null);
       void renderFollowup({record});
       return;
     }
@@ -267,6 +271,9 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
         cards[index].code ? followup.bounds(cards[index].code) : null;
     } catch { /* No valid box geometry for this checkpoint. */ }
     const asOfMinute = date===clock.date ? clock.minute : date<clock.date ? window.endMinute : window.minute;
+    if (!card.panel.hidden) card.expansion.update({
+      date, contract: record.contract, snapshot: record.snapshot, packets: [packet, knownFeed], asOf: asOfMinute, replay
+    });
     function clockClose(t) {
       if (t>asOfMinute) return null;
       const fromArchive=barAt?.(t)?.close;
@@ -374,7 +381,9 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
       card.status.textContent = (replay ? 'Archive' : record.source?.method === 'confirmed-candle-lookback-v1' ? 'TradingView candle history' : record.saved ? 'Saved TradingView' : 'TradingView') + ' · ' + record.contract +
         ' · ' + window.cutoff + ' NY' + (record.saved ? ' · ' + forecastDate : '');
       const q = snapshotFields(s, window, forecastDate, settings, mainInputPlan(s));
-      void renderContext(card.context, q, { reveal: () => revealForecastText(card.panel) });
+      void renderContext(card.context, q, { reveal: () => revealForecastText(card.panel) }).then(() => {
+        if (card.key === key) card.context.querySelector('.context-metrics')?.after(card.expansion.root);
+      });
       if (index < 2) {
         try {
           const result = overnightEstimate(record, index, forecastDate);
