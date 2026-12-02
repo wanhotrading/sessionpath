@@ -1,0 +1,588 @@
+{
+  "version": 1,
+  "observedFrom": "19:30 preceding evening NY",
+  "outcomes": [
+    "No further expansion",
+    "Add at least 25 pp of AVR"
+  ],
+  "checkpointsNY": [
+    180,
+    210,
+    240,
+    270,
+    300,
+    330,
+    360,
+    390,
+    420,
+    450,
+    480,
+    510,
+    540,
+    570,
+    600,
+    630,
+    660,
+    690,
+    720,
+    750,
+    780,
+    810,
+    840,
+    870,
+    900,
+    930
+  ],
+  "rangeBuckets": [
+    "0–<25%",
+    "25–<50%",
+    "50–<75%",
+    "75–<100%",
+    "100%+"
+  ],
+  "test": {
+    "developmentStart": "2024-01-01",
+    "holdoutStart": "2026-01-01",
+    "blockLength": 10,
+    "replicates": 2000,
+    "priorEquivalentDates": 50
+  },
+  "sources": [
+    {
+      "archive": "first-breach-study",
+      "sha256": "ba28c3c62bb586579546fe06ff2582e785ce1f30aa2c6a511642668c2236ae4a"
+    },
+    {
+      "archive": "es-first-breach-study",
+      "sha256": "d02e8196731c40b5fad2ae24c037037e075a006d58ecf16ec0a2bc490ddb9a6f"
+    },
+    {
+      "archive": "gc-first-breach-study",
+      "sha256": "faa843642c0ed59eaa33030e457e7cb80e939272fc381225c077373b2cffdbec"
+    }
+  ],
+  "stages": [
+    {
+      "label": "03:00–05:00",
+      "development": {
+        "n": 8036,
+        "dates": 516,
+        "outcomes": [
+          {
+            "timeOnly": 0.212916,
+            "timeAndPrinted": 0.20961,
+            "gain": 0.003306,
+            "gain95": [
+              0.001065,
+              0.005597
+            ]
+          },
+          {
+            "timeOnly": 0.074026,
+            "timeAndPrinted": 0.074007,
+            "gain": 0.000019,
+            "gain95": [
+              -0.000337,
+              0.00035
+            ]
+          }
+        ]
+      },
+      "holdout": {
+        "n": 3224,
+        "dates": 208,
+        "outcomes": [
+          {
+            "timeOnly": 0.221303,
+            "timeAndPrinted": 0.215172,
+            "gain": 0.006131,
+            "gain95": [
+              0.002343,
+              0.009748
+            ]
+          },
+          {
+            "timeOnly": 0.086574,
+            "timeAndPrinted": 0.086441,
+            "gain": 0.000133,
+            "gain95": [
+              -0.000556,
+              0.0008
+            ]
+          }
+        ]
+      },
+      "usePrinted": [
+        true,
+        false
+      ]
+    },
+    {
+      "label": "05:00–08:30",
+      "development": {
+        "n": 14063,
+        "dates": 516,
+        "outcomes": [
+          {
+            "timeOnly": 0.226303,
+            "timeAndPrinted": 0.223414,
+            "gain": 0.00289,
+            "gain95": [
+              0.00101,
+              0.004803
+            ]
+          },
+          {
+            "timeOnly": 0.091289,
+            "timeAndPrinted": 0.091311,
+            "gain": -0.000022,
+            "gain95": [
+              -0.000396,
+              0.000363
+            ]
+          }
+        ]
+      },
+      "holdout": {
+        "n": 5642,
+        "dates": 208,
+        "outcomes": [
+          {
+            "timeOnly": 0.232568,
+            "timeAndPrinted": 0.228796,
+            "gain": 0.003772,
+            "gain95": [
+              0.000532,
+              0.007502
+            ]
+          },
+          {
+            "timeOnly": 0.100923,
+            "timeAndPrinted": 0.100963,
+            "gain": -0.000041,
+            "gain95": [
+              -0.000502,
+              0.000462
+            ]
+          }
+        ]
+      },
+      "usePrinted": [
+        true,
+        false
+      ]
+    },
+    {
+      "label": "08:30–10:30",
+      "development": {
+        "n": 7748,
+        "dates": 499,
+        "outcomes": [
+          {
+            "timeOnly": 0.085008,
+            "timeAndPrinted": 0.081132,
+            "gain": 0.003877,
+            "gain95": [
+              0.002364,
+              0.005319
+            ]
+          },
+          {
+            "timeOnly": 0.209419,
+            "timeAndPrinted": 0.209067,
+            "gain": 0.000351,
+            "gain95": [
+              -0.001661,
+              0.002247
+            ]
+          }
+        ]
+      },
+      "holdout": {
+        "n": 3120,
+        "dates": 201,
+        "outcomes": [
+          {
+            "timeOnly": 0.109239,
+            "timeAndPrinted": 0.104041,
+            "gain": 0.005198,
+            "gain95": [
+              0.001971,
+              0.008445
+            ]
+          },
+          {
+            "timeOnly": 0.237378,
+            "timeAndPrinted": 0.231565,
+            "gain": 0.005813,
+            "gain95": [
+              0.002726,
+              0.008848
+            ]
+          }
+        ]
+      },
+      "usePrinted": [
+        true,
+        false
+      ]
+    },
+    {
+      "label": "10:30–16:00",
+      "development": {
+        "n": 21307,
+        "dates": 499,
+        "outcomes": [
+          {
+            "timeOnly": 0.196675,
+            "timeAndPrinted": 0.19515,
+            "gain": 0.001525,
+            "gain95": [
+              0.000552,
+              0.002416
+            ]
+          },
+          {
+            "timeOnly": 0.139756,
+            "timeAndPrinted": 0.140165,
+            "gain": -0.000409,
+            "gain95": [
+              -0.000938,
+              0.000115
+            ]
+          }
+        ]
+      },
+      "holdout": {
+        "n": 8580,
+        "dates": 201,
+        "outcomes": [
+          {
+            "timeOnly": 0.2198,
+            "timeAndPrinted": 0.216788,
+            "gain": 0.003012,
+            "gain95": [
+              0.001234,
+              0.004846
+            ]
+          },
+          {
+            "timeOnly": 0.134427,
+            "timeAndPrinted": 0.134323,
+            "gain": 0.000104,
+            "gain95": [
+              -0.00035,
+              0.000521
+            ]
+          }
+        ]
+      },
+      "usePrinted": [
+        true,
+        false
+      ]
+    }
+  ],
+  "markets": {
+    "CL": {
+      "first": "2022-01-03",
+      "last": "2026-10-15",
+      "completeWindows": [
+        1229,
+        1229,
+        1191
+      ],
+      "holdout": [
+        {
+          "n": 812,
+          "dates": 203,
+          "outcomes": [
+            {
+              "timeOnly": 0.200537,
+              "timeAndPrinted": 0.195816,
+              "gain": 0.004721
+            },
+            {
+              "timeOnly": 0.160137,
+              "timeAndPrinted": 0.159261,
+              "gain": 0.000876
+            }
+          ]
+        },
+        {
+          "n": 1421,
+          "dates": 203,
+          "outcomes": [
+            {
+              "timeOnly": 0.225605,
+              "timeAndPrinted": 0.224202,
+              "gain": 0.001403
+            },
+            {
+              "timeOnly": 0.150085,
+              "timeAndPrinted": 0.149106,
+              "gain": 0.000979
+            }
+          ]
+        },
+        {
+          "n": 788,
+          "dates": 197,
+          "outcomes": [
+            {
+              "timeOnly": 0.168733,
+              "timeAndPrinted": 0.161762,
+              "gain": 0.006971
+            },
+            {
+              "timeOnly": 0.258876,
+              "timeAndPrinted": 0.253655,
+              "gain": 0.005221
+            }
+          ]
+        },
+        {
+          "n": 2167,
+          "dates": 197,
+          "outcomes": [
+            {
+              "timeOnly": 0.208607,
+              "timeAndPrinted": 0.205552,
+              "gain": 0.003055
+            },
+            {
+              "timeOnly": 0.141496,
+              "timeAndPrinted": 0.142,
+              "gain": -0.000504
+            }
+          ]
+        }
+      ]
+    },
+    "NQ": {
+      "first": "2022-01-03",
+      "last": "2026-10-15",
+      "completeWindows": [
+        1179,
+        1179,
+        1135
+      ],
+      "holdout": [
+        {
+          "n": 808,
+          "dates": 202,
+          "outcomes": [
+            {
+              "timeOnly": 0.225768,
+              "timeAndPrinted": 0.223421,
+              "gain": 0.002346
+            },
+            {
+              "timeOnly": 0.064925,
+              "timeAndPrinted": 0.065059,
+              "gain": -0.000134
+            }
+          ]
+        },
+        {
+          "n": 1414,
+          "dates": 202,
+          "outcomes": [
+            {
+              "timeOnly": 0.235361,
+              "timeAndPrinted": 0.23408,
+              "gain": 0.001282
+            },
+            {
+              "timeOnly": 0.070842,
+              "timeAndPrinted": 0.071013,
+              "gain": -0.000171
+            }
+          ]
+        },
+        {
+          "n": 780,
+          "dates": 195,
+          "outcomes": [
+            {
+              "timeOnly": 0.078676,
+              "timeAndPrinted": 0.073691,
+              "gain": 0.004985
+            },
+            {
+              "timeOnly": 0.240785,
+              "timeAndPrinted": 0.229327,
+              "gain": 0.011457
+            }
+          ]
+        },
+        {
+          "n": 2145,
+          "dates": 195,
+          "outcomes": [
+            {
+              "timeOnly": 0.234458,
+              "timeAndPrinted": 0.229978,
+              "gain": 0.00448
+            },
+            {
+              "timeOnly": 0.13379,
+              "timeAndPrinted": 0.133617,
+              "gain": 0.000172
+            }
+          ]
+        }
+      ]
+    },
+    "ES": {
+      "first": "2022-01-03",
+      "last": "2026-10-20",
+      "completeWindows": [
+        1230,
+        1230,
+        1185
+      ],
+      "holdout": [
+        {
+          "n": 820,
+          "dates": 205,
+          "outcomes": [
+            {
+              "timeOnly": 0.229409,
+              "timeAndPrinted": 0.223955,
+              "gain": 0.005455
+            },
+            {
+              "timeOnly": 0.057169,
+              "timeAndPrinted": 0.057439,
+              "gain": -0.00027
+            }
+          ]
+        },
+        {
+          "n": 1435,
+          "dates": 205,
+          "outcomes": [
+            {
+              "timeOnly": 0.229577,
+              "timeAndPrinted": 0.221185,
+              "gain": 0.008392
+            },
+            {
+              "timeOnly": 0.081348,
+              "timeAndPrinted": 0.081925,
+              "gain": -0.000577
+            }
+          ]
+        },
+        {
+          "n": 792,
+          "dates": 198,
+          "outcomes": [
+            {
+              "timeOnly": 0.040407,
+              "timeAndPrinted": 0.037997,
+              "gain": 0.002409
+            },
+            {
+              "timeOnly": 0.211104,
+              "timeAndPrinted": 0.208176,
+              "gain": 0.002927
+            }
+          ]
+        },
+        {
+          "n": 2178,
+          "dates": 198,
+          "outcomes": [
+            {
+              "timeOnly": 0.226502,
+              "timeAndPrinted": 0.223924,
+              "gain": 0.002578
+            },
+            {
+              "timeOnly": 0.15732,
+              "timeAndPrinted": 0.156772,
+              "gain": 0.000548
+            }
+          ]
+        }
+      ]
+    },
+    "GC": {
+      "first": "2022-01-03",
+      "last": "2026-10-20",
+      "completeWindows": [
+        1188,
+        1188,
+        1151
+      ],
+      "holdout": [
+        {
+          "n": 784,
+          "dates": 196,
+          "outcomes": [
+            {
+              "timeOnly": 0.229729,
+              "timeAndPrinted": 0.21753,
+              "gain": 0.0122
+            },
+            {
+              "timeOnly": 0.063451,
+              "timeAndPrinted": 0.063391,
+              "gain": 0.00006
+            }
+          ]
+        },
+        {
+          "n": 1372,
+          "dates": 196,
+          "outcomes": [
+            {
+              "timeOnly": 0.240029,
+              "timeAndPrinted": 0.236071,
+              "gain": 0.003958
+            },
+            {
+              "timeOnly": 0.101479,
+              "timeAndPrinted": 0.101881,
+              "gain": -0.000402
+            }
+          ]
+        },
+        {
+          "n": 760,
+          "dates": 190,
+          "outcomes": [
+            {
+              "timeOnly": 0.15065,
+              "timeAndPrinted": 0.144166,
+              "gain": 0.006483
+            },
+            {
+              "timeOnly": 0.238974,
+              "timeAndPrinted": 0.235331,
+              "gain": 0.003643
+            }
+          ]
+        },
+        {
+          "n": 2090,
+          "dates": 190,
+          "outcomes": [
+            {
+              "timeOnly": 0.209375,
+              "timeAndPrinted": 0.207464,
+              "gain": 0.001911
+            },
+            {
+              "timeOnly": 0.103897,
+              "timeAndPrinted": 0.103694,
+              "gain": 0.000202
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

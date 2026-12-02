@@ -111,6 +111,8 @@ async function checkBoxEnd(page,market) {
   const {records}=JSON.parse(await readFile(resolve('docs/assistant-historical-inputs.json'),'utf8'));
   const date='2026-11-27';
   const snapshots=records.filter(r=>r.market===market && r.date===date).map(r=>r.snapshot);
+  const frozen=snapshots.find(s=>s.cutoff==='05:00');
+  const printed=(frozen.range_high-frozen.range_low)/frozen.avr;
   await page.route('**/api/followup?*',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{
     market,date,cutoff:'05:00',status:'breach',minute:335,touch75:{minute:330,side:'U',zone:'U',beforeBreach:true},
     observation:{side:'U',signalType:'CLOSE_OUTSIDE',strengthPercent:2,
@@ -118,7 +120,7 @@ async function checkBoxEnd(page,market) {
   }}));
   await page.evaluate(packet=>document.dispatchEvent(new CustomEvent('sessionpath:verified-checkpoints',{detail:packet})),{
     market,session_date:date,source_symbol:market+'1!',observed_at:'2026-11-27T11:35:00.000Z',research_through:395,
-    last_price:snapshots.find(s=>s.cutoff==='05:00').reference_price,snapshots
+    last_price:frozen.reference_price,snapshots,range_expansion:{'05:00':[printed+.03,printed+.06,printed+.09]}
   });
   await section.getByText('Upper first breach · closed outside at 05:35',{exact:true}).waitFor();
   await touchAlert.waitFor();
@@ -201,6 +203,22 @@ async function checkBoxEnd(page,market) {
   assert.match(inner[1].scope,/75% reached by observation · Close in center/);
   assert.deepEqual(inner[2],inner[1]);
   assert.equal(inner[3].hidden,true);assert.equal(inner[4].hidden,true);
+  const expansion=page.getByRole('region',{name:'Remaining expansion',exact:true});
+  await expansion.getByText(/^Verified checkpoint · 06:30 NY/).waitFor();
+  assert.ok((await expansion.locator('.remaining-expansion-status').innerText()).includes(((printed+.09)*100).toFixed(1)+'% AVR printed'));
+  const expansionNumbers=await expansion.locator('.remaining-expansion-value strong').allTextContents();
+  assert.equal(expansionNumbers.length,2);
+  for(const text of expansionNumbers)assert.match(text,/^\d+(\.\d+)?%$/);
+  assert.equal(await page.locator('#window-0500 .context-metric:visible').count(),2);
+  const expansionSlider=expansion.getByRole('slider');
+  await expansionSlider.press('End');
+  assert.match(await expansionSlider.getAttribute('aria-valuetext'),/08:30 NY.*100\.0%.*0\.0%/);
+  await expansion.getByRole('button',{name:'Latest checkpoint',exact:true}).click();
+  assert.match(await expansionSlider.getAttribute('aria-valuetext'),/^06:30 NY/);
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await expansion.evaluate(el=>el.scrollWidth<=el.clientWidth+1),market+' expansion graph fits mobile');
+  await page.setViewportSize({width:1280,height:720});
+  console.log(market+' remaining expansion, verified cutoff, keyboard inspection and mobile sizing verified.');
   console.log(market+' window-open odds, automatic first breach, 20-minute return and mobile timing detail verified.');
 }
 async function checkCoverArt(page, name) {
