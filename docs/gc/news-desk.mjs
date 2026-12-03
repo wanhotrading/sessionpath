@@ -3,10 +3,10 @@ import {mountNewsTicker} from '../news-ticker.mjs?v=bbox-news-20261124';
 import {createNewsPoller} from './news-poller.mjs?v=juice-paused-20261022';
 import {directionLabel} from './news-analysis.mjs?v=fast-news-20261022';
 import {NEWS_SOURCES, loadNewsSource, filterNews, formatNewsTime} from './news-feed.mjs?v=bbox-news-20261124';
-import {createNewsAlertState, collectNewsAlerts, serializeNewsAlertState} from './news-alerts.mjs?v=bbox-news-20261124';
+import {createNewsAlertState, collectNewsAlerts, serializeNewsAlertState} from './news-alerts.mjs?v=discord-macro-20261203';
 import {createNewsWhistle} from './news-whistle.mjs?v=recorded-twitter-20261023';
 import {prepareTraditionalNews, traditionalNewsText, matchesNewsSearch} from './news-traditional.mjs?v=20261023';
-import {connectDiscordNews,discordConnectionView,DISCORD_SESSION_KEY} from './news-discord.mjs?v=discord-recovery-20261030';
+import {connectDiscordNews,discordConnectionView,DISCORD_SESSION_KEY} from './news-discord.mjs?v=discord-macro-20261203';
 
 const STORAGE_KEY = 'sessionpath-news-filters-gc-v1';
 const ALERT_PREFS_KEY = 'sessionpath-news-alert-prefs-v1';
@@ -15,11 +15,11 @@ const REFRESH_MS = 10_000;
 const STALE_MS = 20 * 60_000;
 const SOURCE_NAMES = Object.fromEntries(NEWS_SOURCES.map(source => [source.id,source.id === 'wallstreetcn' ? 'WallstreetCN · 華爾街見聞' : source.name]));
 const ACTIVE_SOURCE_COUNT = NEWS_SOURCES.filter(source => !source.paused).length;
-const TOPICS = new Set(['all', 'gold', 'rates', 'geopolitics', 'trump']);
+const TOPICS = new Set(['all', 'gold', 'rates', 'geopolitics', 'trump', 'macro']);
 const SOURCES = new Set(['all', ...Object.keys(SOURCE_NAMES)]);
 
 function filterDisplayNews(items, filters) {
-  return filterNews(items, {...filters, search:''}).filter(item => item.categories?.some(c=>['gold','rates','geopolitics','trump'].includes(c)) && matchesNewsSearch(item,filters.search));
+  return filterNews(items, {...filters, search:''}).filter(item => item.categories?.some(c=>['gold','rates','geopolitics','trump', 'macro'].includes(c)) && matchesNewsSearch(item,filters.search));
 }
 
 function element(tag, className, text) {
@@ -105,7 +105,7 @@ export function setupNewsDesk() {
   heading.append(element('span', 'eyebrow', 'SESSIONPATH / NEWS'));
   const title = element('h2', '', 'Market catalysts');
   title.id = 'news-desk-title';
-  const description = element('p', 'news-desk-description', 'Gold · USD & rates · Geopolitics | Public feeds, not real-time');
+  const description = element('p', 'news-desk-description', 'Gold · USD & rates · Macro · Geopolitics | Public feeds, not real-time');
   description.id = 'news-desk-description';
   heading.append(title, description);
   const close = element('button', 'news-desk-close', '×');
@@ -118,7 +118,7 @@ export function setupNewsDesk() {
   topics.setAttribute('role', 'group');
   topics.setAttribute('aria-label', 'Headline topics');
   const topicButtons = new Map();
-  for (const [value, label] of [['all', 'All relevant'], ['gold', 'Gold / metals'], ['rates', 'USD & rates'], ['geopolitics', 'Geopolitics'], ['trump', 'Trump policy']]) {
+  for (const [value, label] of [['all', 'All relevant'], ['gold', 'Gold / metals'], ['rates', 'USD & rates'], ['geopolitics', 'Geopolitics'], ['trump', 'Trump policy'], ['macro', 'Macro']]) {
     const button = element('button', 'news-topic-pill', label);
     button.type = 'button';
     button.dataset.topic = value;
@@ -501,7 +501,7 @@ export function setupNewsDesk() {
       : 'Some sources are unavailable. Headlines from connected sources are still shown.';
 
     const rawItems = (Array.isArray(feed?.items) ? feed.items : []).filter(item => item.source !== 'abcnews' || Date.parse(item.publishedAt) >= Date.now()-7*86400000);
-    const relevantItems = rawItems.filter(item => item.source==='dot' || Array.isArray(item.categories) && item.categories.some(category => ['gold', 'rates', 'geopolitics', 'trump'].includes(category)));
+    const relevantItems = rawItems.filter(item => item.source==='dot' || Array.isArray(item.categories) && item.categories.some(category => ['gold', 'rates', 'geopolitics', 'trump', 'macro'].includes(category)));
     const items = filterDisplayNews(relevantItems, filters)
       .filter(item => safeHeadlineUrl(item.url))
       .sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0));
@@ -556,8 +556,8 @@ export function setupNewsDesk() {
       arrow.setAttribute('aria-hidden', 'true');
       link.append(arrow);
       const categories = element('div', 'news-headline-categories');
-      for (const category of ['gold', 'rates', 'geopolitics', 'trump']) if (item.categories.includes(category)) {
-        categories.append(element('span', 'news-category news-category-' + category, ({gold:'Gold / metals',rates:'USD & rates',geopolitics:'Geopolitics',trump:'Trump policy'})[category]));
+      for (const category of ['gold', 'rates', 'geopolitics', 'trump', 'macro']) if (item.categories.includes(category)) {
+        categories.append(element('span', 'news-category news-category-' + category, ({gold:'Gold / metals',rates:'USD & rates',geopolitics:'Geopolitics',trump:'Trump policy',macro:'Macro'})[category]));
       }
       row.append(meta, link, categories);
       if (item.source==='dot') {
