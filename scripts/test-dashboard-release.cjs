@@ -265,6 +265,49 @@ async function checkTransitionArtwork(browser) {
     await page.locator('#sessionpath-loading').waitFor({state:'hidden',timeout:90000});
   } finally {await context.close();}
 }
+async function checkDiscordMacro(page, market) {
+  const desk = page.getByRole('dialog', {name:'Market catalysts'});
+  await page.getByRole('button', {name:'News', exact:true}).click();
+  await desk.getByRole('button', {name:'Macro', exact:true}).click();
+  for (const title of discordMacroTitles) {
+    await desk.getByRole('link', {name:title, exact:true}).waitFor({timeout:10000});
+  }
+  assert.equal(await desk.locator('.news-category-macro').count(), discordMacroTitles.length, market);
+  const indices = desk.getByRole('button', {name:'US indices', exact:true});
+  if (await indices.count()) {
+    await indices.click();
+    assert.equal(await desk.getByRole('link', {name:discordMacroTitles[0], exact:true}).count(), 0);
+  }
+  await page.keyboard.press('Escape');
+  await desk.waitFor({state:'hidden'});
+}
+const discordMacroTitles = [
+  'UK SERVICES PMI ACTUAL 50.1 (FORECAST 50.0) $MACRO',
+  "ECB's Example: We are watching inflation.",
+  'EUROZONE PPI MOM ACTUAL 0.1% $MACRO',
+  'EUROZONE PPI YOY ACTUAL 0.2% $MACRO',
+  'US CHALLENGER LAYOFFS ACTUAL 1K (FORECAST -) $MACRO',
+];
+function mockDiscordMacro(route) {
+  const headers = {
+    'access-control-allow-origin': new URL(base).origin,
+    'access-control-allow-methods': 'GET, OPTIONS',
+    'access-control-allow-headers': 'Authorization',
+    'access-control-allow-private-network': 'true',
+  };
+  if (route.request().method() === 'OPTIONS') return route.fulfill({status:204,headers});
+  const ids = ['123456789012345671','123456789012345672','123456789012345673','123456789012345673','123456789012345674'];
+  const records = discordMacroTitles.map((title,i) => {
+    const part = i === 3 ? 1 : 0;
+    return {
+      id: 'financialjuice:discord:'+ids[i]+':'+part, source:'financialjuice', transport:'discord',
+      title, url:'https://discord.com/channels/123456789012345676/123456789012345677/'+ids[i]+'#headline-'+part,
+      publishedAt:'2026-11-27T11:30:00.000Z', receivedAt:'2026-11-27T11:35:00.000Z',
+    };
+  });
+  const packet = {version:1, status:{connected:true}, baseline:true, records};
+  return route.fulfill({headers,contentType:'text/event-stream',body:'event: feed\ndata: '+JSON.stringify(packet)+'\n\n'});
+}
 async function checkMarket(browser,[market,path,open,avr,prefix]){
   const context=await browser.newContext({timezoneId:'America/New_York',permissions:['clipboard-read','clipboard-write']});
   try {
@@ -281,6 +324,8 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
       }
       return route.abort();
     });
+    await context.addInitScript(() => sessionStorage.setItem('sessionpath-discord-read-key-v1', 'fictional-browser-test-key-for-sessionpath'));
+    await page.route('http://127.0.0.1:4186/v1/financialjuice/events', mockDiscordMacro);
     await page.goto(base+path+'?instrument='+market,{waitUntil:'domcontentloaded'});
     await checkCoverArt(page,market.toLowerCase());
     const card=page.locator('#window-0500');
@@ -304,6 +349,7 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
       assert.ok(await page.getByRole('heading',{name,exact:true}).first().isVisible(),market+' '+name);
     }
     console.log(market+' 05:00 NY, open '+open+', AVR '+avr+', containment and copied code verified.');
+    await checkDiscordMacro(page,market);
     await checkBoxEnd(page,market);
     if(market==='CL') await checkComparison(page);
     await checkNyExtensions(page,market,path);

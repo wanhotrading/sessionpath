@@ -32,7 +32,7 @@ function validSeenEntry(value, now) {
 }
 
 function seenForItem(item, now) {
-  if (!item || !Array.isArray(item.categories) || !item.categories.some(category => ['oil', 'geopolitics', 'indices', 'trump'].includes(category))) return null;
+  if (!item || !Array.isArray(item.categories) || !item.categories.some(category => ['oil', 'geopolitics', 'indices', 'trump', 'macro'].includes(category))) return null;
   return validSeenEntry({...item, titleKey: item.title, priority: item.analysis?.priority}, now);
 }
 

@@ -1,3 +1,4 @@
+import {attributedCentralBank} from './financialjuice-macro.mjs?v=discord-macro-20261203';
 // Conservative headline rules, not a language model or a trading signal.
 // Publisher text is always data. Unknown facts are never filled from assumptions.
 const match = (text, pattern) => pattern.test(text);
@@ -72,6 +73,12 @@ export function analyzeNews(item, {now = Date.now()} = {}) {
     const action = /impos|rais|announc|sign|effective|pause|suspend|block|实施|實施|宣布|签署|簽署/iu.test(text);
     apply('trade-policy', 'Trade policy', action ? 'P2' : 'P3', action && !forecast && !denial ? (relief ? 'bullish_conditional' : 'bearish_conditional') : 'unknown', relief ? 'Potential index relief relative to the previous tariff path; exclusions, scope and implementation must be checked.' : 'Trade restrictions can pressure earnings and raise costs; scope and the previously expected policy path matter.');
     status = /blocks?|court|法院/iu.test(text) ? 'court challenge' : /sign|签署|簽署/iu.test(text) ? 'signed instrument reported' : action ? 'announced commitment reported' : 'rhetoric';
+  } else if (categories.includes('macro') && !categories.includes('indices')) {
+    const bank = attributedCentralBank(text);
+    const release = /\bactual\s+[+−-]?\d/iu.test(text);
+    const label = bank ? 'Central bank remarks' : release ? 'Economic release' : 'Macro report';
+    const rationale = bank ? 'Reported remarks. A policy decision requires an official announcement.' : 'Check the release period, units, forecast and revisions before interpreting the surprise.';
+    apply('macro-context', label, release ? 'P2' : 'P3', 'unknown', rationale);
   } else if (/\b(?:cpi|pce|ppi|payrolls?|nfp|unemployment|gdp|retail sales|jobless claims|jolts|ism|pmi)\b|非农|非農|通胀|通脹|失业|失業/iu.test(text)) {
     const actual = /\b(?:actual|comes? in|released|rose|fell|beat|miss|at)\b|\d|公布|录得|錄得/iu.test(text);
     apply('macro', 'US economic release', actual && !forecast ? 'P1' : 'P3', 'unknown', 'Compare the same metric, period, units and revisions. Equity direction depends on growth and inflation sensitivity.');
