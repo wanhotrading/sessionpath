@@ -1,4 +1,12 @@
 import {nyEpoch,datePlus,PERSONAL_MARKETS,PERSONAL_CUTOFFS,normalizeSnapshot} from './validation.mjs';
+export function lastHourRule(closes, avr) {
+  const moves = closes.map(close => (close - closes[0]) / avr);
+  const hi = Math.max(...moves), lo = Math.min(...moves), end = moves.at(-1);
+  const bounce = lo <= -.08 && end-lo >= .08 && moves.indexOf(lo) < 12;
+  const fade = hi >= .08 && hi-end >= .08 && moves.indexOf(hi) < 12;
+  return bounce && fade ? (moves.indexOf(lo)<moves.indexOf(hi)?4:3) : bounce?3:fade?4:end>=.05?1:end<=-.05?2:5;
+}
+
 // Decode the sender's contiguous five-minute history. Only a checkpoint candle's
 // open is consumed for that checkpoint. Later OHLC is never used in its forecast.
 export function recoverCandleSnapshots(evidence, {date, market, observedMs, known}) {
@@ -26,12 +34,7 @@ export function recoverCandleSnapshots(evidence, {date, market, observedMs, know
     const stamp = nyEpoch(date,cutoff), index = (stamp-start)/300000;
     if (known.some(s => s.cutoff === cutoff) || !bars[index] || asia.length !== 78) continue;
     const past = bars.slice(0,index), open = bars[index].o;
-    const lastHour = past.slice(-13), baseClose = lastHour.shift().c;
-    const moves = [0,...lastHour.map(b => (b.c-baseClose)/ref.avr)];
-    const hi = Math.max(...moves), lo = Math.min(...moves), end = moves.at(-1);
-    const bounce = lo <= -.08 && end-lo >= .08 && moves.indexOf(lo) < 12;
-    const fade = hi >= .08 && hi-end >= .08 && moves.indexOf(hi) < 12;
-    const rule = bounce && fade ? (moves.indexOf(lo)<moves.indexOf(hi)?4:3) : bounce?3:fade?4:end>=.05?1:end<=-.05?2:5;
+    const rule = lastHourRule(past.slice(-13).map(bar => bar.c), ref.avr);
     const london = cutoff === '08:30' ? past.slice(90) : null;
     const candidate = {...ref,cutoff,as_of:new Date(stamp).toISOString(),ready:true,reference_price:open,
       open_1930:bars[0].o,range_high:Math.max(high(past),open),range_low:Math.min(low(past),open),

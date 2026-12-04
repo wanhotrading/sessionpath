@@ -59,6 +59,14 @@ function scanSessionBox({start,end,through,bounds,barAt}) {
 }
 
 // recovery.mjs
+function lastHourRule(closes, avr) {
+  const moves = closes.map(close => (close - closes[0]) / avr);
+  const hi = Math.max(...moves), lo = Math.min(...moves), end = moves.at(-1);
+  const bounce = lo <= -.08 && end-lo >= .08 && moves.indexOf(lo) < 12;
+  const fade = hi >= .08 && hi-end >= .08 && moves.indexOf(hi) < 12;
+  return bounce && fade ? (moves.indexOf(lo)<moves.indexOf(hi)?4:3) : bounce?3:fade?4:end>=.05?1:end<=-.05?2:5;
+}
+
 // Decode the sender's contiguous five-minute history. Only a checkpoint candle's
 // open is consumed for that checkpoint. Later OHLC is never used in its forecast.
 function recoverCandleSnapshots(evidence, {date, market, observedMs, known}) {
@@ -86,12 +94,7 @@ function recoverCandleSnapshots(evidence, {date, market, observedMs, known}) {
     const stamp = nyEpoch(date,cutoff), index = (stamp-start)/300000;
     if (known.some(s => s.cutoff === cutoff) || !bars[index] || asia.length !== 78) continue;
     const past = bars.slice(0,index), open = bars[index].o;
-    const lastHour = past.slice(-13), baseClose = lastHour.shift().c;
-    const moves = [0,...lastHour.map(b => (b.c-baseClose)/ref.avr)];
-    const hi = Math.max(...moves), lo = Math.min(...moves), end = moves.at(-1);
-    const bounce = lo <= -.08 && end-lo >= .08 && moves.indexOf(lo) < 12;
-    const fade = hi >= .08 && hi-end >= .08 && moves.indexOf(hi) < 12;
-    const rule = bounce && fade ? (moves.indexOf(lo)<moves.indexOf(hi)?4:3) : bounce?3:fade?4:end>=.05?1:end<=-.05?2:5;
+    const rule = lastHourRule(past.slice(-13).map(bar => bar.c), ref.avr);
     const london = cutoff === '08:30' ? past.slice(90) : null;
     const candidate = {...ref,cutoff,as_of:new Date(stamp).toISOString(),ready:true,reference_price:open,
       open_1930:bars[0].o,range_high:Math.max(high(past),open),range_low:Math.min(low(past),open),
@@ -521,6 +524,69 @@ function verifiedExpansionCheckpoints(packet, windows) {
   return Object.keys(range).length ? range : null;
 }
 
+// next-window-preview.mjs
+
+const candleMs = 300_000;
+const earlyLondonBars = 24;
+const londonBars = 66;
+
+function verifiedNextWindowObservation(packet) {
+  const tick = PERSONAL_MARKETS[packet.market];
+  const observed = Date.parse(packet.observed_at);
+  const count = (observed - nyEpoch(packet.session_date, '03:00')) / candleMs;
+  if (!tick || !Number.isInteger(count) || count < 0 || count >= londonBars) return null;
+
+  const lateLondon = count >= earlyLondonBars;
+  const cutoff = lateLondon ? '05:00' : '03:00';
+  const snapshot = packet.snapshots.find(item => item.cutoff === cutoff);
+  if (!snapshot || !Number.isFinite(packet.last_price)) return null;
+
+  const from = lateLondon ? earlyLondonBars : 0;
+  const bars = packet.research_bars || [];
+  const closeTicks = Math.round(packet.last_price / tick);
+  if (count > from && bars[3 * count - 1] !== closeTicks) return null;
+
+  let high = Math.round(snapshot.range_high / tick);
+  let low = Math.round(snapshot.range_low / tick);
+  let londonHigh = -Infinity;
+  let londonLow = Infinity;
+  let completeLondon = true;
+  for (let index = 0; index < count; index++) {
+    const upper = bars[index * 3];
+    const lower = bars[index * 3 + 1];
+    if (!Number.isSafeInteger(upper) || !Number.isSafeInteger(lower)) {
+      if (index >= from) return null;
+      completeLondon = false;
+      continue;
+    }
+    high = Math.max(high, upper);
+    low = Math.min(low, lower);
+    londonHigh = Math.max(londonHigh, upper);
+    londonLow = Math.min(londonLow, lower);
+  }
+  if (closeTicks < low || closeTicks > high) return null;
+
+  const result = {
+    version:1, cutoff, as_of:packet.observed_at, close:packet.last_price,
+    range_high:high * tick, range_low:low * tick,
+  };
+  if (lateLondon) {
+    if (completeLondon) {
+      result.london_high = londonHigh * tick;
+      result.london_low = londonLow * tick;
+    }
+  } else {
+    // At 05:00 its prior hour starts with the 04:00 close. Fill the unobserved
+    // part of that hour with the latest close in the unchanged-price scenario.
+    const hour = Array.from({length:13}, (_, index) => {
+      const step = 12 + index;
+      return step <= count ? bars[3 * step - 1] * tick : packet.last_price;
+    });
+    result.projected_last_hour_rule = lastHourRule(hour, snapshot.avr);
+  }
+  return result;
+}
+
 // router.mjs
 const PERSONAL_ORIGIN='https://wanhotrading.github.io';
 const MAX_BODY_BYTES=16384;
@@ -545,17 +611,19 @@ function checkpointMetadata(entry){
 async function readSnapshot(market,env,current){
   const latest=await env.PERSONAL_FEEDS.getByName(market).getLatest();
   const stale=latest&&(current-latest.observedMs>480000||current-Date.parse(latest.receivedAt)>480000||latest.packet.session_date!==targetSessionDate(current));
-  return {schema:'sessionpath.tradingview.read.v1',status:stale?'stale':latest?.packet.snapshots.length?'ready':'waiting',receivedAt:latest?.receivedAt??null,packet:publicPacket(latest?.packet),source:'TradingView personal Pine alert',validationBasis:'authenticated_pine_attestation',...checkpointMetadata(latest)};
+  return {schema:'sessionpath.tradingview.read.v1',status:stale?'stale':latest?.packet.snapshots.length?'ready':'waiting',receivedAt:latest?.receivedAt??null,packet:publicPacket(latest?.packet,!stale),source:'TradingView personal Pine alert',validationBasis:'authenticated_pine_attestation',...checkpointMetadata(latest)};
 }
-function publicPacket(packet){
+function publicPacket(packet,includePreview=false){
   if(!packet)return null;
   const {research_bars,...published}=packet;
   const overnight = summarizeOvernightTiming(packet);
   const expansion = verifiedExpansionCheckpoints(packet,followupWindows);
+  const preview = includePreview ? verifiedNextWindowObservation(packet) : null;
   return {...published,
     ...(research_bars?{research_through:180+5*(research_bars.length/3)}:{}),
     ...(expansion?{range_expansion:expansion}:{}),
     ...(overnight?{overnight_timing:overnight}:{}),
+    ...(preview?{next_window_observation:preview}:{}),
   };
 }
 const followupWindows={'03:00':[180,300],'05:00':[300,510],'08:30':[510,960]};

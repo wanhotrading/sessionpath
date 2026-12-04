@@ -6,6 +6,7 @@ import { createSavedCheckpointReader } from './saved-forecast-checkpoints.mjs?v=
 import { archivedResearchBar, contractSymbol } from './followup-observations.mjs?v=2';
 import { mountSessionFollowup } from './session-followup.mjs?v=ud75-20261130';
 import { mountRemainingExpansion } from './range-expansion/panel.mjs?v=1';
+import { mountNextWindowPreview, nextWindowInputs } from './next-window-preview.mjs';
 
 const windows = [
   { cutoff: '03:00', end: '05:00', minute: 180, endMinute: 300 },
@@ -84,7 +85,7 @@ function newCard(window) {
   exportRow.append(copy, count, info, fallback);
   panel.append(windowHeading, status, containment, context, exportRow);
   panel.hidden = true;
-  return { window, panel, windowTitle, period, status, price, avr, context, copy, count, info, fallback, containmentValue, containmentSample, code: '', key: '' };
+  return { window, panel, windowTitle, period, status, price, avr, context, copy, count, info, fallback, containment, containmentValue, containmentSample, code: '', key: '' };
 }
 
 function showContainment(card, result) {
@@ -97,7 +98,7 @@ function showContainment(card, result) {
   card.containmentSample.textContent = hasCases ? result.inside + '/' + result.n + ' historical windows' : '';
 }
 
-export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, historyURL, parseSaved, preferences, estimate, applyArchivedNY, renderContext, clearContext, activeWindowChanged, replayMinute, followup, comparison, bboxPanel }) {
+export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, historyURL, parseSaved, preferences, estimate, estimatePreview, applyArchivedNY, renderContext, clearContext, activeWindowChanged, replayMinute, followup, comparison, bboxPanel }) {
   const board = node('section', 'session-board');
   board.id = 'session-board';
   board.setAttribute('aria-label', 'Forecast workspace');
@@ -117,7 +118,23 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
   actions.append(backToday);
   const grid = node('div', 'session-board-grid');
   const cards = windows.map(newCard);
-  for (const card of cards) card.expansion = mountRemainingExpansion(market, card.window);
+  for (const [index, card] of cards.entries()) {
+    card.expansion = mountRemainingExpansion(market, card.window);
+    const next = windows[index + 1];
+    if (!next) continue;
+    card.preview = mountNextWindowPreview(card.panel, card.containment, next, {
+      estimateBox: estimatePreview, renderContext, clearContext,
+      readScenario() {
+        if (card.panel.hidden || $('replay-toggle').checked) return null;
+        const input = previewInputs(card.window, next, card.record);
+        if (!input) return null;
+        const {projected, date, minute} = input;
+        const settings = preferences(next.minute, date, minute);
+        const query = snapshotFields(projected, next, date, settings, mainInputPlan(projected));
+        return {query, projected, minute};
+      },
+    });
+  }
   const left = node('div', 'session-board-left');
   left.append(...cards.map(card => card.panel));
   if (bboxPanel) left.append(bboxPanel);
@@ -197,6 +214,9 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
   let saved = null;
   let lookup = null;
   let lastLookup = {key:'', at:0};
+  function previewInputs(window, next, record, clock = nyClock(), now = Date.now()) {
+    return nextWindowInputs({market, window, next, record, packet:livePacket, clock, now, nyClock});
+  }
   const findSaved = createSavedCheckpointReader({endpoint:historyURL, market, parse:parseSaved, windows, lookback:followup.loadPrior});
   function readSaved(clock, expected) {
     const key = clock.date + ':' + expected;
@@ -337,7 +357,10 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
       cards[selected].period.append(label);
       cards.forEach((card, index) => {
         card.panel.hidden = index !== selected;
-        if (card.panel.hidden) cancelForecastTextMotion(card.panel);
+        if (card.panel.hidden) {
+          card.preview?.update(false, false);
+          cancelForecastTextMotion(card.panel);
+        }
       });
       activeWindowChanged(choice ? windows[selected].minute : null, forecastDate);
     }
@@ -346,6 +369,10 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
       const card = cards[index];
       const { window } = card;
       const record = choice?.record;
+      if (card.preview) {
+        const visible = !replay && ready && Boolean(record);
+        card.preview.update(visible, visible && Boolean(previewInputs(window, windows[index + 1], record, clock)));
+      }
       const settings = preferences(window.minute, forecastDate);
       const pending = !replay && clock.date === date && clock.minute < window.minute;
       const freshBar = !replay && !record && lastHeartbeat?.date === date && Date.now() - lastHeartbeat.at <= 480_000;

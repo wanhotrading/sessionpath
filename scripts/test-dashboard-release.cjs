@@ -66,7 +66,7 @@ async function checkAvrComparison(page, market, card) {
   await open.click();
   await dialog.getByText(/05:00–08:30 NY · 2026-11-27 · 77\.1% AVR printed/).waitFor();
   await dialog.getByText(/7 of 95 matched days have screenshots\.$/).waitFor();
-  assert.match(await card.locator('.forecast-context').innerText(), /95 matched dates · 75–<100%/);
+  assert.match(await card.locator(':scope > .forecast-context').innerText(), /95 matched dates · 75–<100%/);
   assert.equal(await dialog.getByRole('checkbox').count(), 0);
   const cards = dialog.locator('.quick-comparison-card time');
   assert.deepEqual(await cards.allTextContents(), dates.slice(0,6));
@@ -85,6 +85,84 @@ async function checkAvrComparison(page, market, card) {
   assert.ok(await open.evaluate(el => document.activeElement === el));
   await page.setViewportSize({width:1280,height:720});
   console.log('NQ AVR comparison uses its 95-day sample, orders the available charts by AVR, and supports keyboard and mobile review.');
+}
+
+async function checkNextWindowPreview(page, market) {
+  const {records} = JSON.parse(await readFile(resolve('docs/assistant-historical-inputs.json'),'utf8'));
+  const date = '2026-11-27';
+  const snapshots = records.filter(record => record.market === market && record.date === date).map(record => record.snapshot);
+  const emit = async (observed, index, changed = 0) => {
+    const snapshot = snapshots[index];
+    const tick = {CL:.01,NQ:.25,ES:.25,GC:.1}[market];
+    const close = Number((snapshot.reference_price+tick*changed).toFixed(4));
+    const through = (Date.parse(observed) - Date.parse(date+'T05:00:00Z')) / 60_000;
+    await page.evaluate(packet=>document.dispatchEvent(new CustomEvent('sessionpath:verified-checkpoints',{detail:packet})),{
+      market, session_date:date, source_symbol:market+'1!', observed_at:observed, last_price:close,
+      snapshots:snapshots.slice(0,index+1), research_through:through,
+      next_window_observation:{version:1,cutoff:snapshot.cutoff,as_of:observed,close,
+        range_high:Math.max(snapshot.range_high,close),range_low:Math.min(snapshot.range_low,close),
+        projected_last_hour_rule:5,london_high:snapshot.range_high,london_low:snapshot.range_low},
+    });
+    return close.toLocaleString('en-US',{maximumFractionDigits:2});
+  };
+  const early = page.locator('#window-0300');
+  const late = page.locator('#window-0500');
+  const toNY = late.getByRole('button',{name:'Hold to peek 08:30–16:00',exact:true});
+  assert.ok(await toNY.isDisabled(), market+' stale preview');
+
+  if (market === 'CL') {
+    await page.clock.setFixedTime(new Date(date+'T09:02:00Z'));
+    const first = await emit(date+'T09:00:00.000Z',0);
+    const button = early.getByRole('button',{name:'Hold to peek 05:00–08:30',exact:true});
+    const preview = early.locator('.next-window-preview');
+    await button.hover();
+    await page.mouse.down();
+    await preview.getByText(/Based on the 04:00 NY close/).waitFor();
+    await preview.getByText('Mean added range',{exact:true}).waitFor();
+    assert.equal(await preview.locator('[data-reading="open"]').innerText(),first);
+    assert.ok(await early.getByRole('button',{name:'Copy forecast code'}).isHidden());
+    assert.match(await preview.locator('.next-window-sample').innerText(),/matched days$/);
+    await page.clock.setFixedTime(new Date(date+'T09:06:00Z'));
+    const second = await emit(date+'T09:05:00.000Z',0,20);
+    assert.equal(await preview.locator('[data-reading="open"]').innerText(),first);
+    await page.mouse.move(0,0);
+    await page.mouse.up();
+    await preview.waitFor({state:'hidden'});
+    assert.ok(await early.getByRole('button',{name:'Copy forecast code'}).isEnabled());
+    const decisionOpen = await early.locator('.session-board-check dd').first().evaluate(el =>
+      (el.querySelector('.forecast-text-readable') ?? el).textContent);
+    assert.equal(decisionOpen,String(snapshots[0].reference_price));
+
+    await page.setViewportSize({width:390,height:844});
+    await button.scrollIntoViewIfNeeded();
+    const bounds = await button.boundingBox();
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2}]});
+    await preview.getByText(/Based on the 04:05 NY close/).waitFor();
+    assert.equal(await preview.locator('[data-reading="open"]').innerText(),second);
+    assert.ok(await preview.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+    await preview.waitFor({state:'hidden'});
+    await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+    await cdp.detach();
+    await page.setViewportSize({width:1280,height:720});
+    await page.clock.setFixedTime(new Date(date+'T11:36:00Z'));
+  }
+
+  await emit(date+'T11:35:00.000Z',1,1);
+  const preview = late.locator('.next-window-preview');
+  await toNY.focus();
+  await page.keyboard.down('Space');
+  await preview.getByText(/Based on the 06:35 NY close/).waitFor();
+  await preview.getByText('Mean added range',{exact:true}).waitFor();
+  assert.match(await preview.locator('[data-reading="upper"]').innerText(),/^[\d,.]+$/);
+  assert.ok(await late.getByRole('button',{name:'Copy forecast code'}).isHidden());
+  await page.keyboard.up('Space');
+  await preview.waitFor({state:'hidden'});
+  assert.equal(await toNY.getAttribute('aria-pressed'),'false');
+  assert.ok(await late.getByRole('button',{name:'Copy forecast code'}).isEnabled());
+  console.log(market+' next-window hold preview and restored verified forecast checked.');
 }
 
 async function checkNyExtensions(page, market, path) {
@@ -391,6 +469,7 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
     await checkDiscordMacro(page,market);
     await checkBoxEnd(page,market);
     if(market==='CL') await checkComparison(page);
+    await checkNextWindowPreview(page,market);
     await checkNyExtensions(page,market,path);
   } finally {await context.close();}
 }
