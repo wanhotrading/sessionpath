@@ -1,7 +1,7 @@
 import {loadDashboardResearch} from '../dashboard-data.mjs?v=fast-switch-1';
 import {createSessionPathMemory,SESSION_PATH_CLOSE} from '../session-path-memory.mjs?v=20261124';
 import {applyChartPathOutcomes,compactPathCards} from '../session-path-summary.mjs?v=apply-chart-paths-20261124';
-import {mountSessionBoard,snapshotFields} from '../session-board.mjs?v=remaining-avr-20261202';
+import {mountSessionBoard,snapshotFields} from '../session-board.mjs?v=avr-comparison-20261204';
 import {mountAssistantForecastAdapter,expansionResult,archivedForecastRecord,loadHistoricalForecast,historicalFeedRecord,ASSISTANT_HISTORY_URL} from '../assistant-forecast-adapter.mjs?v=study-return-20261120';
 import {mainInputPlan,nyInputPlan,sessionPositions,nyClock} from '../tradingview-live-core.mjs?v=checkpoint-open-20261113';
 import {configureNYDirectionAutoFill} from './ny-direction-autofill.mjs';
@@ -12,7 +12,7 @@ import {instrument,dataPath,assetPath,storageKey as marketStorageKey,mountInstru
 import {setupDeviceView} from './device-view.mjs?v=market-row-20261118';
 import {mountLiveBBoxCheck} from '../bbox-live-check.mjs?v=bbox-return-quartiles-20261125';
 import {bboxReturnStats,makeBBoxReturnCode} from './bbox-return-core.mjs';
-import {mountForecastContext,renderForecastContext,clearForecastContext} from './forecast-context.mjs?v=tools-zero-20261125';
+import {mountForecastContext,renderForecastContext,clearForecastContext} from './forecast-context.mjs?v=avr-comparison-20261204';
 import {mountScreenshotReview} from './screenshot-review.mjs?v=chart-archive-20261121';
 import {renderOutlook,renderComparison,mountDictionary,mountValidation} from './dashboard-v7.mjs';
 import {setupWorkspace} from './workspace-v7.mjs?v=ny-extensions-20261127';

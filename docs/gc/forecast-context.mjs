@@ -56,7 +56,7 @@ export function mountForecastContext(){
  clearForecastContext(aside,'Enter frozen AVR and printed range in Session inputs. This reading updates with your forecast.');
  
 }
-export async function renderForecastContext(host,q,{endMinute=q?.endMinute,year=q?.year||'',reveal=revealContext}={}){
+export async function renderForecastContext(host,q,{endMinute=q?.endMinute,year=q?.year||'',reveal=revealContext,addComparison}={}){
  if(!host)return;
  const rev=(revisions.get(host)||0)+1;revisions.set(host,rev);
  const cutoff={180:'p03',300:'p05',510:'p0830'}[q?.minute];
@@ -103,6 +103,12 @@ export async function renderForecastContext(host,q,{endMinute=q?.endMinute,year=
     }
    });
   });
+  if (addComparison && s.n) {
+   addComparison(host.querySelector('.context-metrics'), {
+    date:q.date, start:clocks[cutoff], end:clocks[s.to], printed:q.printed, band:s.bin,
+    matches:s.matched.map(row => ({date:row.date, printed:row[cutoff], final:row[s.to]})),
+   });
+  }
   moveMarker(host,finite(s.percentile)?100*s.percentile:50);reveal(host);
  }catch(e){fail(e.message);}
 }
