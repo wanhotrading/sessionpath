@@ -587,6 +587,63 @@ function verifiedNextWindowObservation(packet) {
   return result;
 }
 
+// bbox-return-path.mjs
+
+const bboxCandleMs = 300_000;
+const bboxCandleSide = (close, low, high) => close > high ? 1 : close < low ? -1 : 0;
+
+function verifiedBBoxReturnPath(packet) {
+  const tick = PERSONAL_MARKETS[packet.market];
+  const observed = Date.parse(packet.observed_at);
+  if (!(tick > 0) || !Number.isFinite(observed)) return null;
+  const count = (observed - nyEpoch(packet.session_date, '03:00')) / bboxCandleMs;
+  if (!Number.isInteger(count) || count <= 0 || count >= 156) return null;
+
+  // The 05:00 close is still part of the first BBOX check window.
+  const cutoff = count >= 66 ? '08:30' : count <= 24 ? '03:00' : '05:00';
+  const snapshot = packet.snapshots.find(item => item.cutoff === cutoff) ??
+    (cutoff === '08:30' ? packet.snapshots.at(-1) : null);
+  if (!snapshot) return null;
+  const {prior_low, prior_high} = snapshot;
+  const low = Math.round(prior_low / tick);
+  const high = Math.round(prior_high / tick);
+  const close = Math.round(packet.last_price / tick);
+  const bars = packet.research_bars;
+  if (!(high > low && low > 0) || bars?.[3 * count - 1] !== close) return null;
+  const side = bboxCandleSide(close, low, high);
+  if (!side) return null;
+
+  const opening = packet.snapshots.find(item => item.cutoff === '03:00' &&
+    item.prior_high === prior_high && item.prior_low === prior_low);
+  let earlierOutside = null;
+  if (opening) {
+    const mask = opening.bbox_history?.earlier_close;
+    if (Number.isInteger(mask)) {
+      earlierOutside = !!(mask & (side > 0 ? 1 : 2));
+    } else if (opening.asia_complete && bboxCandleSide(Math.round(opening.asia_close / tick), low, high) === side) {
+      earlierOutside = true;
+    } else if (side > 0 ? opening.range_high <= prior_high : opening.range_low >= prior_low) {
+      earlierOutside = false;
+    }
+  }
+  const evidence = {as_of:packet.observed_at, prior_low, prior_high, side};
+  let outsideSeen = earlierOutside === true;
+  let complete = true;
+  for (let index = 2; index < 3 * count - 1; index += 3) {
+    const earlier = bars[index];
+    if (!Number.isSafeInteger(earlier)) {
+      complete = false;
+      continue;
+    }
+    const position = bboxCandleSide(earlier, low, high);
+    if (position === 0 && outsideSeen) return {...evidence, state:'outside_again'};
+    if (position === side) outsideSeen = true;
+  }
+  // A missing close can hide a return. A proven repeat is still valid across
+  // a gap because each of its required closes was actually observed.
+  return complete ? {...evidence, state:'still_outside', since:earlierOutside === false ? '19:30' : '03:00'} : null;
+}
+
 // router.mjs
 const PERSONAL_ORIGIN='https://wanhotrading.github.io';
 const MAX_BODY_BYTES=16384;
@@ -613,17 +670,19 @@ async function readSnapshot(market,env,current){
   const stale=latest&&(current-latest.observedMs>480000||current-Date.parse(latest.receivedAt)>480000||latest.packet.session_date!==targetSessionDate(current));
   return {schema:'sessionpath.tradingview.read.v1',status:stale?'stale':latest?.packet.snapshots.length?'ready':'waiting',receivedAt:latest?.receivedAt??null,packet:publicPacket(latest?.packet,!stale),source:'TradingView personal Pine alert',validationBasis:'authenticated_pine_attestation',...checkpointMetadata(latest)};
 }
-function publicPacket(packet,includePreview=false){
+function publicPacket(packet,includeLiveObservations=false){
   if(!packet)return null;
   const {research_bars,...published}=packet;
   const overnight = summarizeOvernightTiming(packet);
   const expansion = verifiedExpansionCheckpoints(packet,followupWindows);
-  const preview = includePreview ? verifiedNextWindowObservation(packet) : null;
+  const preview = includeLiveObservations ? verifiedNextWindowObservation(packet) : null;
+  const bboxReturn = includeLiveObservations ? verifiedBBoxReturnPath(packet) : null;
   return {...published,
     ...(research_bars?{research_through:180+5*(research_bars.length/3)}:{}),
     ...(expansion?{range_expansion:expansion}:{}),
     ...(overnight?{overnight_timing:overnight}:{}),
     ...(preview?{next_window_observation:preview}:{}),
+    ...(bboxReturn?{bbox_return_path:bboxReturn}:{}),
   };
 }
 const followupWindows={'03:00':[180,300],'05:00':[300,510],'08:30':[510,960]};

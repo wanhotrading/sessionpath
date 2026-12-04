@@ -3,6 +3,7 @@ import { summarizeOvernightTiming } from './overnight-timing.mjs';
 import { scanSessionBox } from '../../../docs/box-close/observations.mjs';
 import { verifiedExpansionCheckpoints } from './remaining-expansion.mjs';
 import { verifiedNextWindowObservation } from './next-window-preview.mjs';
+import { verifiedBBoxReturnPath } from './bbox-return-path.mjs';
 export const PERSONAL_ORIGIN='https://wanhotrading.github.io';
 export const MAX_BODY_BYTES=16384;
 const encoder=new TextEncoder();
@@ -28,17 +29,19 @@ async function readSnapshot(market,env,current){
   const stale=latest&&(current-latest.observedMs>480000||current-Date.parse(latest.receivedAt)>480000||latest.packet.session_date!==targetSessionDate(current));
   return {schema:'sessionpath.tradingview.read.v1',status:stale?'stale':latest?.packet.snapshots.length?'ready':'waiting',receivedAt:latest?.receivedAt??null,packet:publicPacket(latest?.packet,!stale),source:'TradingView personal Pine alert',validationBasis:'authenticated_pine_attestation',...checkpointMetadata(latest)};
 }
-function publicPacket(packet,includePreview=false){
+function publicPacket(packet,includeLiveObservations=false){
   if(!packet)return null;
   const {research_bars,...published}=packet;
   const overnight = summarizeOvernightTiming(packet);
   const expansion = verifiedExpansionCheckpoints(packet,followupWindows);
-  const preview = includePreview ? verifiedNextWindowObservation(packet) : null;
+  const preview = includeLiveObservations ? verifiedNextWindowObservation(packet) : null;
+  const bboxReturn = includeLiveObservations ? verifiedBBoxReturnPath(packet) : null;
   return {...published,
     ...(research_bars?{research_through:180+5*(research_bars.length/3)}:{}),
     ...(expansion?{range_expansion:expansion}:{}),
     ...(overnight?{overnight_timing:overnight}:{}),
     ...(preview?{next_window_observation:preview}:{}),
+    ...(bboxReturn?{bbox_return_path:bboxReturn}:{}),
   };
 }
 const followupWindows={'03:00':[180,300],'05:00':[300,510],'08:30':[510,960]};
