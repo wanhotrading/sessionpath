@@ -87,6 +87,33 @@ async function checkAvrComparison(page, market, card) {
   console.log('NQ AVR comparison uses its 95-day sample, orders the available charts by AVR, and supports keyboard and mobile review.');
 }
 
+async function checkRestoredNQArchive(context) {
+  const page = await context.newPage();
+  try {
+    await page.clock.setFixedTime(new Date('2026-12-04T16:04:00Z'));
+    await page.goto(base+'?instrument=NQ',{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(() => document.documentElement.dataset.startup === 'ready');
+    await page.getByRole('checkbox',{name:'Explore sequences'}).check();
+    await page.getByRole('combobox',{name:'ASIA observed outcome'}).selectOption('DOWN_FINISH');
+    await page.getByRole('combobox',{name:'LONDON observed outcome'}).selectOption('DROP_RECOVERY');
+    await page.getByText('6 matching windows · small sample',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Compare similar days',exact:true}).click();
+    const dialog = page.getByRole('dialog',{name:'Compare similar days'});
+    await dialog.getByText('All New York outcomes. 6 of 6 matched days have screenshots.',{exact:true}).waitFor();
+    const cards = dialog.locator('.quick-comparison-card');
+    assert.deepEqual(await cards.locator('time').allTextContents(), [
+      '2026-07-28','2026-01-07','2025-07-22','2025-02-05','2025-01-27','2023-12-05',
+    ]);
+    const widths = await cards.locator('img').evaluateAll(nodes =>
+      Promise.all(nodes.map(async img => { await img.decode(); return img.naturalWidth; })));
+    assert.ok(widths.every(width => width >= 800));
+    await dialog.getByRole('checkbox',{name:'Show only New York · Down then bounce'}).check();
+    await dialog.getByText(/2 of 2 matched days have screenshots\.$/).waitFor();
+    assert.deepEqual(await cards.locator('time').allTextContents(),['2025-07-22','2025-01-27']);
+    console.log('NQ Session paths opens all six original screenshots for the reported filters.');
+  } finally { await page.close(); }
+}
+
 async function checkNextWindowPreview(page, market) {
   const {records} = JSON.parse(await readFile(resolve('docs/assistant-historical-inputs.json'),'utf8'));
   const date = '2026-11-27';
@@ -471,6 +498,7 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
     if(market==='CL') await checkComparison(page);
     await checkNextWindowPreview(page,market);
     await checkNyExtensions(page,market,path);
+    if(market==='NQ') await checkRestoredNQArchive(context);
   } finally {await context.close();}
 }
 (async()=>{
