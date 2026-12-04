@@ -114,6 +114,68 @@ async function checkRestoredNQArchive(context) {
   } finally { await page.close(); }
 }
 
+async function checkBboxReturnPath(context) {
+  const {fixture} = await import('./personal-tradingview/backend/test/fixtures.mjs');
+  const {packet:{snapshots,session_date:date}} = fixture();
+  const {prior_low, prior_high} = snapshots.at(-1);
+  const page = await context.newPage();
+  let response = {schema:'sessionpath.tradingview.read.v1',status:'waiting',packet:null};
+  const observe = async (clock, side, state, manual = false) => {
+    const observed = date + 'T' + clock + ':00.000Z';
+    const latest = side > 0 ? prior_high + .01 : side < 0 ? prior_low - .01 : prior_low;
+    const packet = {
+      schema:'sessionpath.personal.tradingview.v1', market:'CL', source_symbol:'CL1!',
+      timezone:'America/New_York', timeframe:'5', confirmed:true, session_date:date,
+      feed_type:'continuous_front_contract', backadjustment:'off',
+      avr_profile:'continuous-prior10-0930-1600-frozen-before1930-v1',
+      last_price:latest, observed_at:observed, sent_at:observed, snapshots,
+    };
+    if (state) packet.bbox_return_path = {
+      as_of:observed, prior_low, prior_high, side, state,
+      ...(state === 'still_outside' ? {since:'03:00'} : {}),
+    };
+    await page.clock.setFixedTime(new Date(Date.parse(observed) + 60_000));
+    response = {schema:'sessionpath.tradingview.read.v1',status:'ready',packet,receivedAt:observed};
+    if (manual) await page.getByRole('button',{name:'Check now',exact:true}).click();
+    else await page.evaluate(packet=>document.dispatchEvent(new CustomEvent('sessionpath:verified-checkpoints',{detail:packet})),packet);
+    return packet;
+  };
+  try {
+    await page.clock.setFixedTime(new Date(date+'T16:06:00Z'));
+    await page.route(url => url.searchParams.has('sessionpath-clock'), route=>route.abort());
+    await page.route('**/api/autofill?*', route=>route.fulfill({json:response,headers:{'access-control-allow-origin':'*'}}));
+    await page.goto(base+'?instrument=CL',{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(() => document.documentElement.dataset.startup === 'ready');
+    const bbox = page.locator('.bbox-check-panel');
+    const status = bbox.locator('.bbox-break-path');
+    const first = status.getByText('Still outside on the first break',{exact:true});
+    const repeat = status.getByText('Outside again after a return',{exact:true});
+    await observe('16:05',-1,'still_outside',true);
+    await first.waitFor();
+    assert.match(await status.innerText(), /Since 03:00 NY/);
+    await bbox.getByRole('img',{name:'Remaining chance of a close inside the BBOX'}).waitFor();
+
+    await observe('16:10',0,null);
+    await status.waitFor({state:'hidden'});
+    await bbox.getByText(/Returned inside the BBOX on the 11:10 NY close/).waitFor();
+    const outside = await observe('16:15',-1,'outside_again');
+    await repeat.waitFor();
+    await bbox.getByRole('img',{name:'Remaining chance of a close inside the BBOX'}).waitFor();
+    await page.evaluate(packet=>document.dispatchEvent(new CustomEvent('sessionpath:verified-checkpoints',{detail:packet})),{
+      ...outside,bbox_return_path:{...outside.bbox_return_path,prior_high:prior_high+1},
+    });
+    await status.waitFor({state:'hidden'});
+
+    await observe('16:20',1,'still_outside');
+    await first.waitFor();
+    await bbox.getByText('BBOX · Above',{exact:true}).waitFor();
+    await page.clock.setFixedTime(new Date(date+'T16:31:00Z'));
+    await status.waitFor({state:'hidden'});
+    await bbox.getByText(/Waiting for a fresh verified close/).waitFor();
+    console.log('BBOX shows first and repeated breaks, clears a confirmed return and a stale reading, and follows the current edge.');
+  } finally { await page.close(); }
+}
+
 async function checkNextWindowPreview(page, market) {
   const {records} = JSON.parse(await readFile(resolve('docs/assistant-historical-inputs.json'),'utf8'));
   const date = '2026-11-27';
@@ -495,7 +557,10 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
     await checkAvrComparison(page,market,card);
     await checkDiscordMacro(page,market);
     await checkBoxEnd(page,market);
-    if(market==='CL') await checkComparison(page);
+    if(market==='CL') {
+      await checkComparison(page);
+      await checkBboxReturnPath(context);
+    }
     await checkNextWindowPreview(page,market);
     await checkNyExtensions(page,market,path);
     if(market==='NQ') await checkRestoredNQArchive(context);

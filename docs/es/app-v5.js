@@ -10,7 +10,7 @@ import {probabilityMarkup as raised} from './probability-finish.mjs';
 import {flashCopyStatus} from './copy-feedback.mjs';
 import {instrument,dataPath,assetPath,storageKey as marketStorageKey,mountInstrumentSelector,restoreMarketInputs} from './instrument.mjs?v=ud75-20261130';
 import {setupDeviceView} from './device-view.mjs?v=market-row-20261118';
-import {mountLiveBBoxCheck} from '../bbox-live-check.mjs?v=bbox-return-quartiles-20261125';
+import {mountLiveBBoxCheck} from '../bbox-live-check.mjs?v=bbox-return-path-20261204';
 import {bboxReturnStats,makeBBoxReturnCode} from './bbox-return-core.mjs';
 import {mountForecastContext,renderForecastContext,clearForecastContext} from './forecast-context.mjs?v=avr-comparison-20261204';
 import {mountScreenshotReview} from './screenshot-review.mjs?v=chart-archive-20261121';

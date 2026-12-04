@@ -17,6 +17,16 @@ function sideOf(price, low, high) {
   return price > high + 1e-8 ? 1 : price < low - 1e-8 ? -1 : 0;
 }
 
+function verifiedBreakPath(packet, observation) {
+  const path = packet.bbox_return_path;
+  if (!path || !observation.side || observation.minute >= afternoonEnd ||
+      path.as_of !== packet.observed_at || path.side !== observation.side ||
+      path.prior_low !== observation.bbox.low || path.prior_high !== observation.bbox.high) return null;
+  if (path.state === 'outside_again' ||
+      (path.state === 'still_outside' && ['03:00', '19:30'].includes(path.since))) return path;
+  return null;
+}
+
 export function locateBBoxObservation(packet, clock, estimate) {
   const epoch = Date.parse(packet?.observed_at);
   if (!Number.isFinite(epoch) || epoch % msPerBar !== 0 || !Number.isFinite(packet.last_price)) {
@@ -160,6 +170,8 @@ export function mountLiveBBoxCheck(host, {
   const summary = text(doc, 'p', 'bbox-check-note');
   summary.setAttribute('role', 'status');
   const result = text(doc, 'div', 'bbox-check-result');
+  const breakPathNote = text(doc, 'p', 'bbox-check-note bbox-break-path');
+  breakPathNote.setAttribute('role', 'status');
   host.replaceChildren(header, summary, result);
   const archives = new Map();
   let run = 0;
@@ -219,6 +231,7 @@ export function mountLiveBBoxCheck(host, {
 
   function finish(message, minute) {
     quartileBadge.hidden = true;
+    showBreakPath(null);
     active.tracking = false;
     active.current = minute ?? active.current;
     active.setCurrent(active.current, false);
@@ -242,6 +255,7 @@ export function mountLiveBBoxCheck(host, {
     clockLabel.textContent = 'New York · ' + now.clock + ' ' + (now.zone || 'ET');
     if (isReplay()) return;
     if (lastAccepted && lastAccepted.date !== now.date) resetResult();
+    if (now.minute >= afternoonEnd || (lastAccepted && now.completed - lastAccepted.minute >= 10)) showBreakPath(null);
     if (!active?.tracking) {
       if (!lastAccepted && !request && pendingEpoch === null && now.minute >= afternoonEnd + 2) {
         summary.textContent = closedMessage;
@@ -253,6 +267,7 @@ export function mountLiveBBoxCheck(host, {
         'Waiting for the first New York close to start the 16:00 estimate.');
     } else if (now.minute >= active.q.end) {
       quartileBadge.hidden = true;
+      showBreakPath(null);
       setCode(null, active.q);
       summary.textContent = 'Waiting for the ' + time(active.q.end) + ' NY close.';
     } else if (now.completed - active.current >= 10) {
@@ -299,7 +314,16 @@ export function mountLiveBBoxCheck(host, {
       chip.title = priceFormat.format(bounds.low) + '–' + priceFormat.format(bounds.high);
       boxes.append(chip);
     }
-    result.replaceChildren(classification, boxes);
+    result.replaceChildren(classification, boxes, breakPathNote);
+  }
+
+  function showBreakPath(path) {
+    const label = path?.state === 'outside_again' ? 'Outside again after a return' :
+      path ? 'Still outside on the first break' : '';
+    const scope = path?.state === 'still_outside' ? ' · Since ' + path.since + ' NY' : '';
+    if (breakPathNote.textContent === label + scope) return;
+    breakPathNote.replaceChildren();
+    if (label) breakPathNote.append(text(doc, 'strong', '', label), scope);
   }
 
   function addTransfer() {
@@ -338,12 +362,21 @@ export function mountLiveBBoxCheck(host, {
     if (!packet || packet.market !== market || isReplay() || now.minute < firstClose || now.minute >= afternoonEnd + 2) return;
     const epoch = Date.parse(packet.observed_at);
     if (lastAccepted && lastAccepted.date !== now.date) resetResult();
-    if (epoch < (lastAccepted?.epoch ?? -Infinity) || (!manual && epoch === lastAccepted?.epoch) ||
-        epoch <= (pendingEpoch ?? -Infinity)) return;
+    if (epoch < (lastAccepted?.epoch ?? -Infinity) || epoch <= (pendingEpoch ?? -Infinity)) return;
+    if (!manual && epoch === lastAccepted?.epoch) {
+      if (now.completed - lastAccepted.minute <= 5 && now.minute < afternoonEnd &&
+          (now.minute < afternoonStart || lastAccepted.afternoon) &&
+          packet.session_date === lastAccepted.date &&
+          packet.last_price === lastAccepted.price) showBreakPath(verifiedBreakPath(packet, lastAccepted));
+      return;
+    }
     const observation = locateBBoxObservation(packet, now, estimateCurrent);
+    const path = verifiedBreakPath(packet, observation);
     const deadline = observation.afternoon ? afternoonEnd : afternoonStart;
     let gap = false;
-    if (active?.tracking && active.q.end === deadline && active.observation.date === observation.date) {
+    if (active?.tracking && active.q.end === deadline && active.observation.date === observation.date &&
+        active.observation.bbox.low === observation.bbox.low && active.observation.bbox.high === observation.bbox.high &&
+        (!observation.side || active.observation.side === observation.side)) {
       const next = advanceBBoxObservation(active.observation, active.lastEpoch, packet);
       if (!next && !manual) return;
       if (next && (next.returned || next.minute === deadline || (!manual && !next.gap))) {
@@ -356,6 +389,7 @@ export function mountLiveBBoxCheck(host, {
           finish('16:00 NY close verified. Price ended outside the BBOX.', next.minute);
         } else {
           active.current = next.minute;
+          showBreakPath(path);
           active.setCurrent(next.minute, true);
           showQuartile(next.minute);
           summary.textContent = active.note;
@@ -373,6 +407,7 @@ export function mountLiveBBoxCheck(host, {
     refreshCode = null;
     pendingEpoch = epoch;
     renderClassification(observation);
+    showBreakPath(path);
     try {
       if (observation.minute === afternoonEnd) {
         summary.textContent = '16:00 NY close verified. Price ended ' + (observation.side ? 'outside' : 'inside') + ' the BBOX.';
