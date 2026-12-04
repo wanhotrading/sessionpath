@@ -1,5 +1,5 @@
 import { mountDashboardTiming } from './bbox-timing/dashboard-window.mjs';
-import { mountQuickComparison } from './quick-comparison.mjs?v=path-only-20261124';
+import { mountQuickComparison } from './quick-comparison.mjs?v=avr-comparison-20261204';
 import { mountFeedWatermark } from './board-feed-watermark.mjs?v=news-ticker-20261118';
 import { cancelForecastTextMotion, revealForecastText } from './forecast-text-motion.mjs?v=market-row-20261118';
 import { createSavedCheckpointReader } from './saved-forecast-checkpoints.mjs?v=candle-lookback-20261127';
@@ -381,7 +381,10 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
       card.status.textContent = (replay ? 'Archive' : record.source?.method === 'confirmed-candle-lookback-v1' ? 'TradingView candle history' : record.saved ? 'Saved TradingView' : 'TradingView') + ' · ' + record.contract +
         ' · ' + window.cutoff + ' NY' + (record.saved ? ' · ' + forecastDate : '');
       const q = snapshotFields(s, window, forecastDate, settings, mainInputPlan(s));
-      void renderContext(card.context, q, { reveal: () => revealForecastText(card.panel) }).then(() => {
+      void renderContext(card.context, q, {
+        reveal: () => revealForecastText(card.panel),
+        addComparison: quickComparison.addAvrButton,
+      }).then(() => {
         if (card.key === key) card.context.querySelector('.context-metrics')?.after(card.expansion.root);
       });
       if (index < 2) {

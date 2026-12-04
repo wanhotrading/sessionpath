@@ -49,6 +49,44 @@ async function checkComparison(page) {
   await close.click();
   await dialog.waitFor({state:'hidden'});
 }
+async function checkAvrComparison(page, market, card) {
+  const open = card.getByRole('button', {name:'Compare days by AVR', exact:true});
+  await open.waitFor();
+  if (market !== 'NQ') return;
+
+  // Limit chart availability to a few known rows while using the shipped AVR history.
+  const dates = ['2022-04-11', '2025-05-15', '2025-08-22', '2026-05-08', '2025-01-02', '2022-08-30', '2022-08-19'];
+  const images = [...dates.toReversed(), '2022-01-03', '2026-11-27'].map(date => ({
+    date, src:'charts/avr-test/' + date + '.png',
+  }));
+  await page.route('**/charts/previews/v1/NQ/index.json', route => route.fulfill({json:{version:1,market,images}}));
+  await page.route('**/gallery-index.json*', route => route.fulfill({json:{}}));
+  await page.route('**/public-screenshots.json', route => route.fulfill({json:{version:1,NQ:[]}}));
+  const dialog = page.getByRole('dialog', {name:'Compare days by AVR'});
+  await open.click();
+  await dialog.getByText(/05:00–08:30 NY · 2026-11-27 · 77\.1% AVR printed/).waitFor();
+  await dialog.getByText(/7 of 95 matched days have screenshots\.$/).waitFor();
+  assert.match(await card.locator('.forecast-context').innerText(), /95 matched dates · 75–<100%/);
+  assert.equal(await dialog.getByRole('checkbox').count(), 0);
+  const cards = dialog.locator('.quick-comparison-card time');
+  assert.deepEqual(await cards.allTextContents(), dates.slice(0,6));
+  await dialog.getByRole('button', {name:'Next six matched charts'}).click();
+  assert.deepEqual(await cards.allTextContents(), dates.slice(6));
+
+  await page.setViewportSize({width:390,height:844});
+  const last = dialog.getByRole('button', {name:'Enlarge chart for 2022-08-19 · 76.4% → 82.6% AVR'});
+  await last.click();
+  await dialog.getByText(/2022-08-19 · 76\.4% → 82\.6% AVR/).waitFor();
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await page.keyboard.press('Escape');
+  assert.ok(await last.evaluate(el => document.activeElement === el));
+  await dialog.getByRole('button', {name:'Close comparison'}).click();
+  await dialog.waitFor({state:'hidden'});
+  assert.ok(await open.evaluate(el => document.activeElement === el));
+  await page.setViewportSize({width:1280,height:720});
+  console.log('NQ AVR comparison uses its 95-day sample, orders the available charts by AVR, and supports keyboard and mobile review.');
+}
+
 async function checkNyExtensions(page, market, path) {
   await page.getByRole('button', {name:'Open tools', exact:true}).click();
   const tools = page.getByRole('dialog', {name:'Tools', exact:true});
@@ -349,6 +387,7 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
       assert.ok(await page.getByRole('heading',{name,exact:true}).first().isVisible(),market+' '+name);
     }
     console.log(market+' 05:00 NY, open '+open+', AVR '+avr+', containment and copied code verified.');
+    await checkAvrComparison(page,market,card);
     await checkDiscordMacro(page,market);
     await checkBoxEnd(page,market);
     if(market==='CL') await checkComparison(page);
