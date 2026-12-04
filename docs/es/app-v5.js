@@ -1,7 +1,7 @@
 import {loadDashboardResearch} from '../dashboard-data.mjs?v=fast-switch-1';
 import {createSessionPathMemory,SESSION_PATH_CLOSE} from '../session-path-memory.mjs?v=20261124';
 import {applyChartPathOutcomes,compactPathCards} from '../session-path-summary.mjs?v=apply-chart-paths-20261124';
-import {mountSessionBoard,snapshotFields} from '../session-board.mjs?v=avr-comparison-20261204';
+import {mountSessionBoard,snapshotFields} from '../session-board.mjs?v=next-window-20261204';
 import {mountAssistantForecastAdapter,expansionResult,archivedForecastRecord,loadHistoricalForecast,historicalFeedRecord,ASSISTANT_HISTORY_URL} from '../assistant-forecast-adapter.mjs?v=study-return-20261120';
 import {mainInputPlan,nyInputPlan,sessionPositions,nyClock} from '../tradingview-live-core.mjs?v=checkpoint-open-20261113';
 import {configureNYDirectionAutoFill} from './ny-direction-autofill.mjs';
@@ -17,7 +17,7 @@ import {mountScreenshotReview} from './screenshot-review.mjs?v=chart-archive-202
 import {renderOutlook,renderComparison,mountDictionary,mountValidation} from './dashboard-v7.mjs';
 import {setupWorkspace} from './workspace-v7.mjs?v=ny-extensions-20261127';
 import {mountReplayTools} from './replay-tools.mjs';
-import {mountNYReference,fillNYPositionHelper} from './ny-reference-v5.mjs?v=tools-zero-20261125';
+import {mountNYReference,fillNYPositionHelper,estimateNYPreview} from './ny-reference-v5.mjs?v=next-window-20261204';
 import {observedUD,makeForecastCode,parseForecastCode,makeChartPine} from './indicator-v5.mjs?v=ny-timing-20261102';
 import {sessions,shapes,shapeName,enrichResearch,sessionProbabilities,boxEstimate,makePine,nyTimestamp} from './planner-v3.mjs';
 import {clockMinute,clockLabel,bucket,hasTags,deriveRows,selectMatches,summarize,rangeContext,pathClass,quantile} from './window-engine.mjs';
@@ -389,12 +389,12 @@ mountAssistantForecastAdapter({
  },
  readForecast:({request})=>request.minute===510?null:({query:state.query,box:state.box,code:state.box&&state.query?makeForecastCode(state.box,state.query):'',conditions:{tags:[...state.selected],tagMode:state.query?.tagMode,year:state.query?.year,nearestCaseLimit:state.query?.limit,bboxLocation:state.query?.location,lastHourBehavior:state.query?.behavior,earlierCheckpointCount:state.query?.observations?.length||0}})
 });
-function forecastPreferences(minute,date){
+function forecastPreferences(minute,date,knownAt=minute){
  return {
-  tags:[...state.selected].filter(id=>state.tags.some(tag=>tag.id===id&&Number.isFinite(tag.earliestMinute)&&tag.earliestMinute<=minute)),
+  tags:[...state.selected].filter(id=>state.tags.some(tag=>tag.id===id&&Number.isFinite(tag.earliestMinute)&&tag.earliestMinute<=knownAt)),
   tagMode:$('tag-mode').value,limit:$('sample-size').value==='ALL'?'ALL':50,
   year:minute===510?$('ny-year')?.value||'':$('year').value,
-  observations:minute!==510&&$('use-checkpoints').checked?state.checkpoints.filter(c=>c.date===date&&c.minute<minute).sort((a,b)=>a.minute-b.minute).slice(-8).map(c=>c.condition):[],
+  observations:minute!==510&&$('use-checkpoints').checked?state.checkpoints.filter(c=>c.date===date&&c.minute<minute&&c.minute<=knownAt).sort((a,b)=>a.minute-b.minute).slice(-8).map(c=>c.condition):[],
  };
 }
 mountLiveBBoxCheck(bboxCheckPanel,{
@@ -415,6 +415,8 @@ mountSessionBoard({
  historyURL:new URL('/api/history',document.querySelector('meta[name="sessionpath-personal-endpoint"]').content).href,
  parseSaved:historicalFeedRecord,
  preferences:forecastPreferences,
+ estimatePreview:(query,projected)=>query.minute===510 ? estimateNYPreview(query,projected)
+  : boxEstimate(state.days,state.timeline,query,query.endMinute),
  followup:{state,
   bounds:code=>{const box=parseForecastCode(code);return {upper:box.price+box.up,lower:box.price-box.down,nyResearchMethod:box.nyResearchMethod};},
   loadPrior:request=>loadHistoricalForecast({request,loadSupplement:()=>loadAsset(ASSISTANT_HISTORY_URL,{timeout:6000,attempts:1})}),

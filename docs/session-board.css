@@ -225,6 +225,32 @@ html:has(body.session-board-active):not([data-loading-cover]) { overflow-y: auto
 .session-board-export textarea { flex: 0 0 100%; }
 .session-board-copy-status, .session-board-match-count { color: #c0d1e8; font-size: 12px; }
 
+.next-window-control { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; }
+.next-window-button { touch-action: none; user-select: none; -webkit-touch-callout: none; }
+.next-window-button[aria-pressed="true"] { color: #f2eaff; border-color: #c0a4ff; }
+.next-window-status { color: #bac9e1; font-size: 12px; }
+.next-window-status:empty { display: none; }
+.next-window-preview { display: grid; gap: 8px; min-width: 0; }
+.next-window-preview h3 { margin: 0; font-size: 17px; color: #d8c6ff; }
+.next-window-assumption, .next-window-sample { margin: 0; color: #d5e0f6; font-size: 12px; }
+.next-window-levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid #b4c7fa42;
+  border-radius: 9px;
+  background: #192540;
+}
+.next-window-levels > div { flex: 1 1 80px; }
+.next-window-levels dt { font-size: 11px; color: #bccbe5; }
+.next-window-levels dd { margin: 2px 0 0; color: #edf2ff; font: 650 15px/1.2 ui-monospace, monospace; }
+.next-window-control[hidden], .next-window-preview[hidden],
+.session-board-window[data-peeking] > :is(.session-board-containment, .forecast-context, .session-board-export) {
+  display: none;
+}
+
 .session-board #sessions-section {
   width: auto !important;
   height: auto !important;

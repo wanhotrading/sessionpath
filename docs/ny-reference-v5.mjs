@@ -11,8 +11,12 @@ import {nyPositionSelection,archivedNYPositions} from './ny-position-helper.mjs'
 import {computeNYPositionAutofill} from './ny-position-autofill-core.mjs';
 import {nyResearchMethod} from './ny-method-metadata.mjs';
 import {validateCLNYHistory} from './ny-reference-history.mjs';
+import {projectedNYSelection} from './next-window-preview.mjs';
 
 let positionHelper=null;
+export function estimateNYPreview(query, projected) {
+ return positionHelper?.preview(query, projected) ?? null;
+}
 export function fillLiveNYPositionHelper(result){
  if(!positionHelper)throw Error('The NY position helper is still loading. Try Auto-fill again.');
  return positionHelper.fillLive(result);
@@ -112,11 +116,24 @@ export function mountNYReference(days,timeline) {
    applyPositions();$('ny-position-status').textContent+= ' '+result.contract+' · '+result.date+' · completed sessions.';
    render();return Object.keys(plan.updates).map($);
   };
-  positionHelper={fill,fillLive};
+  positionHelper={fill,fillLive,preview};
   $('ny-position-apply').addEventListener('click',()=>{try{applyPositions();render();}catch(e){appliedPosition=null;$('ny-position-status').textContent=e.message;render();}});
   for(const id of ['ny-position-asia','ny-position-london'])$(id).addEventListener('input',()=>{archivedPosition=null;livePosition=null;appliedPosition=null;$('ny-position-status').textContent='Values changed. Apply Exact / Wide to update the quarter filters.';render();});
  }
  function read(){return {asia:[...host.querySelectorAll('[data-ny-session="asia"]:checked')].map(x=>x.value),london:[...host.querySelectorAll('[data-ny-session="london"]:checked')].map(x=>x.value),year:$('ny-year').value,asiaShape:$('ny-asia-shape').value,londonShape:$('ny-london-shape').value};}
+ function earlierNYRows(basis,end,date) {
+  const key=basis+end;
+  if(!cache.has(key))cache.set(key,buildNYRows(days,timeline,end,basis));
+  return cache.get(key).filter(row => row.day.date < date);
+ }
+ function preview({date, avr}, projected) {
+  if (canonicalPending) return null;
+  const basis=$('ny-basis').value;
+  const selection=projectedNYSelection(projected,basis,$('ny-position-mode').value);
+  if (!selection) return null;
+  const s=nySummary(earlierNYRows(basis,960,date),{...read(), ...selection});
+  return s.n ? {n:s.n,coverage:s.coverage,upPoints:s.up*avr,downPoints:s.down*avr} : null;
+ }
  function render(){
   const dateField=$('ny-date');
   if($('replay-toggle')?.checked||dateField.dataset.savedCheckpoint!==dateField.value){
@@ -134,9 +151,8 @@ export function mountNYReference(days,timeline) {
    for(const input of host.querySelectorAll('[data-ny-session]'))input.checked=false;
    $('ny-position-status').textContent='Trading date changed. Load its08:30 archive snapshot or enter new session closing positions.';
   }
-  const basis=$('ny-basis').value,end=Number($('ny-end').value),key=basis+end;
-  if(!cache.has(key))cache.set(key,buildNYRows(days,timeline,end,basis));
-  const rows=cache.get(key).filter(r=>r.day.date<dateField.value),filters=read(),s=nySummary(rows,filters),baseline=nySummary(rows,{year:filters.year});
+  const basis=$('ny-basis').value,end=Number($('ny-end').value);
+  const rows=earlierNYRows(basis,end,dateField.value),filters=read(),s=nySummary(rows,filters),baseline=nySummary(rows,{year:filters.year});
   const rawAvr=$('ny-avr').value,rawPrice=$('ny-price').value,avr=rawAvr!==''?Number(rawAvr):null,price=rawPrice!==''?Number(rawPrice):null;
   renderForecastContext($('ny-forecast-context'),{date:$('ny-date').value,minute:510,endMinute:end,avr,printed:readNYPrinted(),year:$('ny-year').value});renderNYStrength();
   const validAvr=Number.isFinite(avr)&&avr>0,validPrice=Number.isFinite(price),scale=validAvr?avr:1,unit=validAvr?'pt':'× AVR';
