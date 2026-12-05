@@ -473,7 +473,13 @@ async function checkTransitionArtwork(browser) {
 async function checkDiscordMacro(page, market) {
   const desk = page.getByRole('dialog', {name:'Market catalysts'});
   await page.getByRole('button', {name:'News', exact:true}).click();
+  const unclassified = desk.getByRole('link', {name:discordUnclassifiedTitle, exact:true});
+  await desk.getByRole('link', {name:discordMacroTitles[0], exact:true}).waitFor();
+  assert.equal(await unclassified.count(), 0);
+  await desk.getByRole('combobox', {name:'Source', exact:true}).selectOption('financialjuice');
+  await unclassified.waitFor();
   await desk.getByRole('button', {name:'Macro', exact:true}).click();
+  assert.equal(await unclassified.count(), 0);
   for (const title of discordMacroTitles) {
     await desk.getByRole('link', {name:title, exact:true}).waitFor({timeout:10000});
   }
@@ -493,6 +499,7 @@ const discordMacroTitles = [
   'EUROZONE PPI YOY ACTUAL 0.2% $MACRO',
   'US CHALLENGER LAYOFFS ACTUAL 1K (FORECAST -) $MACRO',
 ];
+const discordUnclassifiedTitle = 'Morning audio room opens in ten minutes';
 function mockDiscordMacro(route) {
   const headers = {
     'access-control-allow-origin': new URL(base).origin,
@@ -502,7 +509,8 @@ function mockDiscordMacro(route) {
   };
   if (route.request().method() === 'OPTIONS') return route.fulfill({status:204,headers});
   const ids = ['123456789012345671','123456789012345672','123456789012345673','123456789012345673','123456789012345674'];
-  const records = discordMacroTitles.map((title,i) => {
+  ids.push('123456789012345675');
+  const records = [...discordMacroTitles, discordUnclassifiedTitle].map((title,i) => {
     const part = i === 3 ? 1 : 0;
     return {
       id: 'financialjuice:discord:'+ids[i]+':'+part, source:'financialjuice', transport:'discord',

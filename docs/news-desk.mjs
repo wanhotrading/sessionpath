@@ -3,10 +3,10 @@ import {mountNewsTicker, withMarketLabels} from './news-ticker.mjs?v=headline-ma
 import {createNewsPoller} from './news-poller.mjs?v=juice-paused-20261022';
 import {directionLabel} from './news-analysis.mjs?v=fast-news-20261022';
 import {NEWS_SOURCES, loadNewsSource, filterNews, formatNewsTime} from './news-feed.mjs?v=wallstreet-recovery-20261125';
-import {createNewsAlertState, collectNewsAlerts, serializeNewsAlertState} from './news-alerts.mjs?v=discord-macro-20261203';
+import {createNewsAlertState, collectNewsAlerts, serializeNewsAlertState} from './news-alerts.mjs?v=financialjuice-source-20261205';
 import {createNewsWhistle} from './news-whistle.mjs?v=recorded-twitter-20261023';
 import {prepareTraditionalNews, traditionalNewsText, matchesNewsSearch} from './news-traditional.mjs?v=20261023';
-import {connectDiscordNews,discordConnectionView,DISCORD_SESSION_KEY} from './news-discord.mjs?v=discord-macro-20261203';
+import {connectDiscordNews,discordConnectionView,DISCORD_SESSION_KEY} from './news-discord.mjs?v=financialjuice-source-20261205';
 
 const STORAGE_KEY = 'sessionpath-news-filters-v1';
 const ALERT_PREFS_KEY = 'sessionpath-news-alert-prefs-v1';
@@ -19,6 +19,10 @@ const TOPICS = new Set(['all', 'oil', 'geopolitics', 'indices', 'trump', 'macro'
 const SOURCES = new Set(['all', ...Object.keys(SOURCE_NAMES)]);
 
 function filterDisplayNews(items, filters) {
+  if (filters.source === 'financialjuice' && filters.topic === 'all') {
+    return items.filter(item => item.source === 'financialjuice' && item.transport === 'discord' &&
+      matchesNewsSearch(item, filters.search));
+  }
   return filterNews(items, {...filters, search:''}).filter(item => matchesNewsSearch(item,filters.search));
 }
 
@@ -507,7 +511,7 @@ export function setupNewsDesk() {
       : 'Some sources are unavailable. Headlines from connected sources are still shown.';
 
     const rawItems = (Array.isArray(feed?.items) ? feed.items : []).filter(item => item.source !== 'abcnews' || Date.parse(item.publishedAt) >= Date.now()-7*86400000);
-    const relevantItems = rawItems.filter(item => ['dot','official'].includes(item.source) || Array.isArray(item.categories) && item.categories.some(category => ['oil', 'geopolitics', 'indices', 'trump', 'macro'].includes(category)));
+    const relevantItems = filters.source === 'financialjuice' ? rawItems : rawItems.filter(item => ['dot','official'].includes(item.source) || Array.isArray(item.categories) && item.categories.some(category => ['oil', 'geopolitics', 'indices', 'trump', 'macro'].includes(category)));
     const items = filterDisplayNews(relevantItems, filters)
       .filter(item => safeHeadlineUrl(item.url))
       .sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0));
@@ -649,7 +653,12 @@ export function setupNewsDesk() {
     if (backdropPointerDown && isBackdrop(event)) dialog.close();
     backdropPointerDown = false;
   });
-  sourceSelect.addEventListener('change', () => { filters.source = sourceSelect.value; saveFilters(); render(); });
+  sourceSelect.addEventListener('change', () => {
+    filters.source = sourceSelect.value;
+    if (filters.source === 'financialjuice') filters.topic = 'all';
+    saveFilters();
+    render();
+  });
   search.addEventListener('input', () => { filters.search = search.value; saveFilters(); render(); });
   refresh.addEventListener('click', refreshNews);
   window.addEventListener('online', refreshNews);
