@@ -17,7 +17,6 @@ export function discordFeedResult(packet,{now=Date.now()}={}) {
     if(!url || !url.startsWith('https://discord.com/channels/') || !title || !publishedAt)return [];
     const categories=classifyNews(title);
     if (financialJuiceMacro(title)) categories.push('macro');
-    if (!categories.length) return [];
     return [{id:record.id,source:'financialjuice',transport:'discord',title,url,publishedAt,receivedAt,categories,raw_text:title,analysis:analyzeNews({title,url,publishedAt,source:'financialjuice',categories},{now})}];
   });
   const connected=packet.status?.connected===true;
