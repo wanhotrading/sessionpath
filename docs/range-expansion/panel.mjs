@@ -2,7 +2,7 @@ import {avrBand, earlierExpansionCounts, EXPANSION_STEP, expansionMinutes, expan
   expansionOdds, expansionStage, validateExpansionStudy} from './model.mjs?v=remaining-avr-1';
 
 const files = new Map();
-function loadStudy(market) {
+export function loadExpansionStudy(market) {
   if (!files.has(market)) files.set(market, fetch(new URL(market + '.json?v=1', import.meta.url), {
     credentials: 'omit', signal: AbortSignal.timeout(10000),
   }).then(response => {
@@ -194,7 +194,7 @@ export function mountRemainingExpansion(market, window) {
       draw();
     } else if (!loading && Date.now() >= retryAt) {
       showAvailability('Loading earlier expansion history…');
-      loading = loadStudy(market).then(value => {
+      loading = loadExpansionStudy(market).then(value => {
         study = value;
         if (context && readings.length) draw();
       }).catch(() => {

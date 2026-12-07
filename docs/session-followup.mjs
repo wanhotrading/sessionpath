@@ -1,5 +1,5 @@
 import {rankFollowup} from './followup-percentiles.mjs';
-import {mountBoxClose} from './box-close/card.mjs?v=ud75-1';
+import {mountBoxClose} from './box-close/card.mjs?v=box-chart-1';
 import {completedEndpointClose, firstCompletedBreach} from './followup-observations.mjs?v=3';
 
 const endpointMetrics = [['hh', 'New running high'], ['ll', 'New running low'], ['both', 'Both new extremes'], ['neither', 'Neither new extreme']];
@@ -66,7 +66,7 @@ const breachStatus = {
   gap: 'Candle history is incomplete. The first breach cannot be verified.',
 };
 
-export function mountSessionFollowup(host, {market, loadResearch, historyURL}) {
+export function mountSessionFollowup(host, {market, loadResearch, historyURL, onSignal}) {
   const endpoint = reading('Next-window continuation');
   const breach = reading('After the first breach');
   const closing = reading('Inside or outside');
@@ -122,6 +122,7 @@ export function mountSessionFollowup(host, {market, loadResearch, historyURL}) {
       await readFirstBreach(date, window, bounds, remoteThrough) : firstCompletedBreach({start: minute, end: endMinute, through,
         bounds:{...bounds,open:record.snapshot.reference_price},barAt});
     if (run !== revision) return;
+    onSignal?.(context,signal);
     void boxClose.update(context, signal);
     const canReadEndpoint = minute > 180 && Number.isFinite(close) && priorBounds;
     const canReadBreach = signal?.status === 'breach';

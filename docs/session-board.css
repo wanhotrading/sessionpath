@@ -5,6 +5,41 @@ body.session-board-active {
   padding-bottom: 98px !important;
 }
 
+.session-price-chart {
+  min-width: 0;
+  padding: clamp(12px, 2.2vw, 19px);
+  color: #edf0fc;
+  background: linear-gradient(145deg, rgba(31,44,70,.94), rgba(15,24,44,.94));
+  border: 1px solid rgba(213,224,255,.28);
+  border-radius: 19px;
+  scroll-margin-block-start: 48px;
+}
+.session-price-chart [hidden] { display: none !important; }
+.session-price-chart header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 7px; }
+.session-price-chart h2, .session-price-chart p { margin: 0; }
+.session-price-chart [data-meta], .session-price-chart [data-condition], .session-price-chart [data-source] { color: #becae0; font-size: 12px; margin-top: 6px; line-height: 1.5; }
+.session-price-chart [data-selection] { font-weight: 650; margin-top: 12px; font-variant-numeric: tabular-nums; }
+.session-price-plot { display: block; width: 100%; height: 228px; margin-top: 10px; background: rgba(12,20,36,.5); border-radius: 9px; touch-action: pan-y; cursor: crosshair; }
+.price-axis { fill: #c7d0e4; font: 11px system-ui, sans-serif; }
+.price-band.up { fill: #49bd9e; opacity: .23; }
+.price-band.down { fill: #ed797d; opacity: .19; }
+.price-edge.up { stroke: #76d9c1; }
+.price-edge.down { stroke: #ed959e; }
+.price-edge.open, .price-asof { stroke: #b0bacc; stroke-dasharray: 3 4; }
+.price-future { fill: #111a31; opacity: .22; }
+.price-trace { stroke: #e7eeff; stroke-width: 1.8; stroke-linejoin: round; }
+.price-point { fill: #e7eeff; }
+.price-crosshair line { stroke: #dcc7ff; stroke-dasharray: 2 4; }
+.price-crosshair circle { fill: #c7a7ff; stroke: #252c40; }
+.price-chart-odds { margin: 8px 0 12px; }
+.price-chart-odds div { display: grid; grid-template-columns: minmax(95px, .32fr) 1fr; gap: 8px; padding-block: 7px; border-bottom: 1px solid rgba(210,220,248,.15); }
+.price-chart-odds dt { font-weight: 650; font-size: 12px; }
+.price-chart-odds dd { margin: 0; font-variant-numeric: tabular-nums; font-size: 12px; line-height: 1.5; }
+.price-assumptions summary { cursor: pointer; font-weight: 600; }
+.price-controls { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(145px,100%),1fr)); gap: 8px; padding-top: 10px; }
+.price-controls label { display: grid; gap: 3px; }
+.price-controls select, .price-controls input { width: 100%; min-width: 0; }
+
 html:has(body.session-board-active):not([data-loading-cover]) { overflow-y: auto !important; }
 
 .session-board-active .topbar {

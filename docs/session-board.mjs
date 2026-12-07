@@ -4,8 +4,9 @@ import { mountFeedWatermark } from './board-feed-watermark.mjs?v=news-ticker-202
 import { cancelForecastTextMotion, revealForecastText } from './forecast-text-motion.mjs?v=market-row-20261118';
 import { createSavedCheckpointReader } from './saved-forecast-checkpoints.mjs?v=candle-lookback-20261127';
 import { archivedResearchBar, contractSymbol } from './followup-observations.mjs?v=2';
-import { mountSessionFollowup } from './session-followup.mjs?v=ud75-20261130';
-import { mountRemainingExpansion } from './range-expansion/panel.mjs?v=1';
+import { mountSessionFollowup } from './session-followup.mjs?v=box-chart-1';
+import { mountRemainingExpansion } from './range-expansion/panel.mjs?v=box-chart-1';
+import { mountPriceChart } from './box-close/price-chart.mjs';
 import { mountNextWindowPreview, nextWindowInputs } from './next-window-preview.mjs';
 
 const windows = [
@@ -100,7 +101,7 @@ function showContainment(card, result) {
   card.containmentSample.textContent = hasCases ? result.inside + '/' + result.n + ' historical windows' : '';
 }
 
-export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, historyURL, parseSaved, preferences, estimate, estimatePreview, applyArchivedNY, renderContext, clearContext, activeWindowChanged, replayMinute, followup, comparison, bboxPanel }) {
+export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, historyURL, parseSaved, preferences, estimate, estimatePreview, applyArchivedNY, renderContext, clearContext, activeWindowChanged, replayMinute, followup, comparison, bboxPanel, readBBoxScenario }) {
   const board = node('section', 'session-board');
   board.id = 'session-board';
   board.setAttribute('aria-label', 'Forecast workspace');
@@ -143,6 +144,8 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
   const left = node('div', 'session-board-left');
   left.append(...cards.map(card => card.panel));
   if (bboxPanel) left.append(bboxPanel);
+  const priceChart = mountPriceChart(market,readBBoxScenario);
+  left.append(priceChart.root);
   const paths = $('sessions-section');
   const right = node('div', 'session-board-right');
   const followupPanel = node('section', 'research-followup');
@@ -158,7 +161,7 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
   grid.append(left, right);
   board.append(grid);
   $('workspace').prepend(board);
-  const renderFollowup = mountSessionFollowup(followupPanel, {market, loadResearch: followup.loadResearch, historyURL});
+  const renderFollowup = mountSessionFollowup(followupPanel, {market, loadResearch: followup.loadResearch, historyURL,onSignal:priceChart.observe});
 
   const topbar = document.querySelector('.topbar');
   const brand = topbar.querySelector('.brand');
@@ -257,6 +260,7 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
     const window = windows[index];
     const card = cards[index];
     if (!record) {
+      priceChart.update(null);
       card.expansion.update(null);
       void renderFollowup({record});
       return;
@@ -309,7 +313,10 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
       if (!packet?.checkpoint_timing && observed?.date===date && observed.minute===t && Number.isFinite(packet?.last_price)) return packet.last_price;
       return studyCloses.get([date,record.contract,t].join('|'));
     }
-    void renderFollowup({date, window, record, bounds, priorBounds, through, remoteThrough:packet?.research_through, barAt, exactClose, replay, asOfMinute, clockClose});
+    const context={date, window, record, bounds, priorBounds, through, remoteThrough:packet?.research_through, barAt, exactClose, replay, asOfMinute, clockClose,
+      packets:[packet,knownFeed],year:$('year').value};
+    priceChart.update(context);
+    void renderFollowup(context);
   }
   function refreshNYCode() {
     if (nyCard.panel.hidden || !nyCard.key || !nyCard.record) return;

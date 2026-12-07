@@ -3,6 +3,31 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {boxEndOutlook,earlierRows,firstKind,fixedClockReference,knownFinish,observationSide,studyMethod} from '../docs/box-close/model.mjs';
 import {firstTouchOdds,landmarkCurve,verifiedLandmark} from '../docs/box-close/landmarks.mjs';
+import {chartPoints,chartScenario,closingCases,bboxScenario} from '../docs/box-close/chart-scenario.mjs';
+
+test('price-chart replay counts confirmed returns and repeat breaks using only candles through the cursor',()=>{
+  const start=300;
+  const rows=['DDIII','DDIDI','DDDDD','IIIIU'].map((path,i)=>['2026-01-0'+(i+1),path.at(-1),i===3?325:305,i===3?'UC':'DC',0,[],path]);
+  const scenario={kind:'DC',at:305};
+  const at=(minute,side,route,sc=scenario)=>closingCases(rows,{start,minute,side,route,scenario:sc});
+  assert.deepEqual(at(315,'I','returned'),{U:0,I:2,D:0,n:2});
+  assert.equal(at(320,'I','returned').n,1);
+  assert.equal(at(320,'D','again').n,1);
+  assert.equal(at(320,'D','held').n,1);
+  assert.equal(at(315,'I','any',{...scenario,known:{time:310,side:'I'}}).n,0);
+  assert.equal(at(310,'D','any',{kind:'DC',at:315}).n,0);
+  const bounds={upper:105,lower:95};
+  const breach={status:'breach',minute:310,observation:{side:'D',signalType:'CLOSE_OUTSIDE'}};
+  assert.deepEqual(chartScenario({start,minute:305,bounds,signal:breach,assumed:'auto'}),{untouched:305});
+  assert.deepEqual(chartScenario({start,minute:315,bounds,signal:breach,assumed:'auto'}),{kind:'DC',at:310});
+  const points=chartPoints({window:{minute:start,endMinute:325},record:{snapshot:{reference_price:100}},asOfMinute:315,
+    clockClose:t=>({310:96,315:99,320:108})[t]});
+  assert.deepEqual(points,[[300,100],[310,96],[315,99]]);
+  const snap={prior_low:97,prior_high:108,avr:10};
+  assert.deepEqual(bboxScenario({date:'2026-01-15',minute:315,price:97,bounds,snapshot:snap}),{inside:true});
+  assert.equal(bboxScenario({date:'2026-01-15',minute:315,price:96,bounds,snapshot:snap}).group,3);
+  assert.equal(bboxScenario({date:'2026-01-15',minute:315,price:94,bounds,snapshot:snap}).group,1);
+});
 
 const windows=[['three',180,300],['five',300,510],['nyOwnWide',510,960]];
 // Counts from the independently audited November 29 by-market study.

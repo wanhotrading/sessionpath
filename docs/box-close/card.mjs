@@ -19,10 +19,15 @@ const messages={
   checking:'Checking the first completed breach.',
   waiting:'Before the first completed candle.',
 };
-async function loadStudy(market) {
-  const response=await fetch(new URL('./'+market+'.json?v=ud75-1',import.meta.url),{credentials:'omit',signal:AbortSignal.timeout(12000)});
-  if(!response.ok)throw Error('Study unavailable');
-  return response.json();
+const studies = new Map();
+export function loadBoxStudy(market) {
+  if (!studies.has(market)) studies.set(market, fetch(new URL('./'+market+'.json?v=ud75-1',import.meta.url), {
+    credentials:'omit', signal:AbortSignal.timeout(12000)
+  }).then(response => {
+    if (!response.ok) throw Error('Study unavailable');
+    return response.json();
+  }).catch(error => { studies.delete(market); throw error; }));
+  return studies.get(market);
 }
 function detailLine(label,metrics){
   const part=node('div','box-close-reference');
@@ -40,7 +45,7 @@ function verifiedTouch75(signal,start,end,asOf){
   return touch;
 }
 
-export function mountBoxClose(detail,market,load=loadStudy,alert=null) {
+export function mountBoxClose(detail,market,load=loadBoxStudy,alert=null) {
   let scope='',view='',revision=0,loading,retryAt=0,selected='',rows,lastVerifiedSignal=null;
   const graph=mountLandmarkGraph();
   function showTouch(touch,estimate){
