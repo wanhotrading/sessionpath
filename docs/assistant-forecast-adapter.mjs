@@ -11,6 +11,7 @@ export const ASSISTANT_WINDOWS=Object.freeze({
  '08:30-16:00':Object.freeze({cutoff:'08:30',minute:510,endMinute:960})
 });
 const failure=(code,message)=>Object.assign(new Error(message),{code});
+const replayActive=()=>failure('REPLAY_ACTIVE','You’re viewing a past session. Select Back to today for the live forecast.');
 const finite=Number.isFinite;
 const samePrice=(a,b)=>finite(a)&&finite(b)&&Math.abs(a-b)<=1e-7;
 const validDate=date=>typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&finite(Date.parse(date+'T12:00:00Z'))&&new Date(date+'T12:00:00Z').toISOString().slice(0,10)===date;
@@ -177,7 +178,7 @@ export function createForecastRequester({market,feedURL,isReady=()=>true,isRepla
    if(busy)throw failure('REQUEST_BUSY','A forecast is already loading. Please wait for it to finish.');
    if(!isReady())throw failure('RESEARCH_LOADING','SessionPath research is still loading. Try again in a moment.');
    resumeAssistantHistory=!request.historical&&isReplay()&&assistantHistoricalContext!==null&&assistantHistoricalContext===context()&&typeof prepareLive==='function';
-   if(!request.historical&&isReplay()&&!resumeAssistantHistory)throw failure('REPLAY_ACTIVE','Turn Replay off before requesting today’s live forecast.');
+   if(!request.historical&&isReplay()&&!resumeAssistantHistory)throw replayActive();
    if(!request.historical&&isHistorical())throw failure('HISTORICAL_MODE','Return to planning before requesting today’s live forecast.');
   }catch(error){return errorResult(input,market,error);}
   busy=true;const before=context(),controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
@@ -202,7 +203,7 @@ export function createForecastRequester({market,feedURL,isReady=()=>true,isRepla
    if(!isReady()||blocked()||context()!==before)throw failure('INPUTS_CHANGED','Your inputs changed while the forecast was loading. Please request it again.');
    // Only an assistant-owned historical view may return to live automatically,
    // and only after today's exact checkpoint has been fetched and validated.
-   if(resumeAssistantHistory){await prepareLive({request,snapshot,packet});if(isReplay())throw failure('REPLAY_ACTIVE','Turn Replay off before requesting today’s live forecast.');resumeAssistantHistory=false;}
+   if(resumeAssistantHistory){await prepareLive({request,snapshot,packet});if(isReplay())throw replayActive();resumeAssistantHistory=false;}
    await applySnapshot({request,snapshot,packet});
    const appliedContext=context();
    const model=await readForecast({request,snapshot,packet});

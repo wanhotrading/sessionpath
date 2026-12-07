@@ -269,7 +269,28 @@ export function mountAssistantChat({instrument,document:doc=globalThis.document,
   const date=doc.getElementById('replay-toggle')?.checked?doc.getElementById('trading-date')?.value||null:null;
   return {market:instrument.id,window:active||lastWindow,date};
  }
- function failure(error,query,{chart=false}={}){if(error?.name==='AbortError'||destroyed)return;bubble('assistant',plain(error?.message,400)?error.message:'Failed to fetch. Please try again.',{remember:!chart});const retry=element('button','sp-chat-retry','Try again'),retryAttachmentVersion=attachmentVersion;retry.type='button';retry.addEventListener('click',()=>{if(chart&&(!attachment||attachmentVersion!==retryAttachmentVersion)){open();status.textContent='Attach the original screenshot again, or press Send to read the current one.';return;}submit(query);});history.lastElementChild.append(retry);scroll();}
+ function failure(error,query,{chart=false}={}){
+  if(error?.name==='AbortError'||destroyed)return;
+  const backToday=!chart&&error?.code==='REPLAY_ACTIVE'?doc.getElementById('session-board-back-today'):null;
+  const message=plain(error?.message,400)?error.message:'Failed to fetch. Please try again.';
+  const reply=bubble('assistant',message,{remember:!chart});
+  const retry=element('button','sp-chat-retry',backToday?'Back to today':'Try again');
+  const retryAttachmentVersion=attachmentVersion;
+  retry.type='button';
+  retry.addEventListener('click',()=>{
+   if(busy||preparingImage||destroyed)return;
+   if(chart&&(!attachment||attachmentVersion!==retryAttachmentVersion)){
+    open();status.textContent='Attach the original screenshot again, or press Send to read the current one.';return;
+   }
+   if(backToday){
+    backToday.click();
+    // The board updates its active window in a microtask after leaving Replay.
+    queueMicrotask(()=>submit(query,null,{textOnly:true}));
+   }else submit(query);
+  });
+  reply.append(retry);
+  scroll();
+ }
  const tradingDate=()=>doc.getElementById('trading-date')?.value;
  function showSessionPaths(){
   collapse();
@@ -471,7 +492,11 @@ export function mountAssistantChat({instrument,document:doc=globalThis.document,
   if(intent.market!==instrument.id){pending={intent:{...intent,ok:true},query,createdAt:now()};save();status.textContent=`Opening ${intent.market}${intent.date?' · '+intent.date:''}…`;navigate(assistantMarketURL(intent.market,rootURL));return;}
   status.textContent=intent.date&&intent.date!==nyDate(now())?`Reading historical inputs for ${intent.date}…`:'Reading the latest TradingView checkpoint…';await waitForReady(doc,signal,requestTimeout);if(signal.aborted)throw abortError();
   const requestId=win.crypto.randomUUID();status.textContent='Calculating your SessionPath forecast…';const result=await requestForecast(doc,intent,signal,requestId,requestTimeout);if(signal.aborted||destroyed)throw abortError();
-  if(result?.ok!==true)throw new Error(plain(result?.error?.message,400)?result.error.message:'The forecast is unavailable. Please try again.');
+  if(result?.ok!==true){
+   const error=new Error(plain(result?.error?.message,400)?result.error.message:'The forecast is unavailable. Please try again.');
+   error.code=result?.error?.code;
+   throw error;
+  }
   if(!validForecast(result,intent))throw new Error('The forecast response was incomplete. Please try again.');
   if(intent.date&&result.date!==intent.date)throw new Error(`The forecast does not match ${intent.date}. No code was copied or substituted from another date.`);
   if(result.date>nyDate(now()))throw new Error('That New York trading date has not occurred yet. Choose today or an earlier date.');
@@ -480,8 +505,8 @@ export function mountAssistantChat({instrument,document:doc=globalThis.document,
   if(result.mode==='live'&&result.date!==nyDate(now()))throw new Error('The live checkpoint is for a different New York date. Please try again.');
   renderForecast(result,intent);
  }
- async function submit(query=input.value,resumedIntent=null){
-  if(busy||preparingImage||destroyed)return;const chart=!resumedIntent&&attachment;
+ async function submit(query=input.value,resumedIntent=null,{textOnly=false}={}){
+  if(busy||preparingImage||destroyed)return;const chart=!textOnly&&!resumedIntent&&attachment;
   if(chart&&typeof query==='string'&&!query.trim())query=DEFAULT_CHART_QUESTION;
   if(!plain(query,600)||!query.trim()){open();status.textContent='Ask for a market and a session, for example CL 03-05.';return;}
   let observation=null;

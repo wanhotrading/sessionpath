@@ -176,6 +176,79 @@ async function checkBboxReturnPath(context) {
   } finally { await page.close(); }
 }
 
+async function checkReplayReturn(context) {
+  const {fixture} = await import('./personal-tradingview/backend/test/fixtures.mjs');
+  const {packet:{token, ...packet}} = fixture({clock:'03:15',cutoffs:['03:00']});
+  const {records} = JSON.parse(await readFile(resolve('docs/assistant-historical-inputs.json'), 'utf8'));
+  const live = records.find(row => row.market === 'CL' && row.date === packet.session_date && row.snapshot.cutoff === '03:00');
+  Object.assign(packet.snapshots[0], live.snapshot);
+  packet.last_price = live.snapshot.reference_price;
+  const replayDate = '2026-11-02';
+  const archived = records.find(row => row.market === 'CL' && row.date === replayDate && row.snapshot.cutoff === '08:30');
+  const queries = [];
+  const page = await context.newPage();
+  const goToReplay = async () => {
+    await page.evaluate(({market,contract,date,snapshot}) => {
+      document.querySelector('#replay-date').value = date;
+      const replay = document.querySelector('#replay-toggle');
+      replay.checked = true;
+      replay.dispatchEvent(new Event('change',{bubbles:true}));
+      document.dispatchEvent(new CustomEvent('sessionpath:verified-replay-checkpoint',{detail:{market,contract,date,snapshot}}));
+    }, archived);
+    const historical = page.locator('#window-0830');
+    await historical.waitFor();
+    const back = historical.getByRole('button',{name:'Back to today',exact:true});
+    await back.waitFor();
+    assert.ok((await back.boundingBox()).y < 240, 'Replay exit is at the top of the mobile forecast card');
+    return back;
+  };
+  try {
+    await page.setViewportSize({width:390,height:844});
+    await page.clock.setFixedTime(new Date('2026-11-03T08:17:00Z'));
+    await page.route('**/api/autofill?*', route=>route.fulfill({
+      json:{schema:'sessionpath.tradingview.read.v1',status:'ready',packet,receivedAt:packet.sent_at},
+      headers:{'access-control-allow-origin':'*'},
+    }));
+    await page.route('**/api/chat', route=>{
+      const headers={'access-control-allow-origin':'*','access-control-allow-headers':'content-type'};
+      if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+      const {message,context}=route.request().postDataJSON();
+      queries.push([message,context.window,context.date]);
+      return route.fulfill({headers,json:{ok:true,action:'forecast',market:'CL',window:context.window,concept:null,
+        date:null,message:'Reading the forecast.',interpreter:'rules'}});
+    });
+    await page.goto(base+'?instrument=CL',{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(() => document.documentElement.dataset.startup === 'ready');
+    const today = page.locator('#window-0300');
+    await today.locator('.session-board-source').filter({hasText:/TradingView.*03:00 NY/}).waitFor();
+    const back = await goToReplay();
+    await back.click();
+    await today.waitFor();
+    await page.locator('#session-board-back-today').waitFor({state:'hidden'});
+    assert.equal(await page.locator('#trading-date').inputValue(),packet.session_date);
+
+    await goToReplay();
+    const query = "today's box code CL";
+    await page.getByRole('textbox',{name:'Ask Session elf',exact:true}).fill(query);
+    await page.getByRole('button',{name:'Send',exact:true}).click();
+    const chat = page.locator('#sp-chat-panel');
+    const retry = chat.getByRole('button',{name:'Back to today',exact:true});
+    await retry.waitFor();
+    assert.ok(await page.locator('#replay-toggle').isChecked());
+    await retry.click();
+    const field = chat.locator('textarea.sp-chat-code');
+    await field.waitFor();
+    const code = (await field.inputValue()).split('|');
+    assert.ok(code[0].startsWith('SP6'));
+    assert.equal(Number(code[1]),Date.parse(live.snapshot.as_of));
+    assert.equal(Number(code[3]),live.snapshot.reference_price);
+    assert.deepEqual(queries,[[query,'08:30-16:00',replayDate],[query,'03:00-05:00',null]]);
+    await today.waitFor();
+    assert.equal(await page.locator('#replay-toggle').isChecked(),false);
+    console.log('Replay exit is visible on mobile and in chat. The chat retry requests the actual current window and copies the verified CL open.');
+  } finally { await page.close(); }
+}
+
 async function checkNextWindowPreview(page, market) {
   const {records} = JSON.parse(await readFile(resolve('docs/assistant-historical-inputs.json'),'utf8'));
   const date = '2026-11-27';
@@ -568,6 +641,7 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
     if(market==='CL') {
       await checkComparison(page);
       await checkBboxReturnPath(context);
+      await checkReplayReturn(context);
     }
     await checkNextWindowPreview(page,market);
     await checkNyExtensions(page,market,path);
