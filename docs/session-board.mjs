@@ -6,7 +6,7 @@ import { createSavedCheckpointReader } from './saved-forecast-checkpoints.mjs?v=
 import { archivedResearchBar, contractSymbol } from './followup-observations.mjs?v=2';
 import { mountSessionFollowup } from './session-followup.mjs?v=box-chart-1';
 import { mountRemainingExpansion } from './range-expansion/panel.mjs?v=box-chart-1';
-import { mountPriceChart } from './box-close/price-chart.mjs';
+import { mountPriceChart } from './box-close/price-chart.mjs?v=known-range-1';
 import { mountNextWindowPreview, nextWindowInputs } from './next-window-preview.mjs';
 
 const windows = [
@@ -313,7 +313,9 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
       if (!packet?.checkpoint_timing && observed?.date===date && observed.minute===t && Number.isFinite(packet?.last_price)) return packet.last_price;
       return studyCloses.get([date,record.contract,t].join('|'));
     }
+    const observedRange=!replay && windows[index+1] ? previewInputs(window,windows[index+1],record,clock) : null;
     const context={date, window, record, bounds, priorBounds, through, remoteThrough:packet?.research_through, barAt, exactClose, replay, asOfMinute, clockClose,
+      rangeObservation:observedRange?{time:observedRange.minute,high:observedRange.projected.range_high,low:observedRange.projected.range_low}:null,
       packets:[packet,knownFeed],year:$('year').value};
     priceChart.update(context);
     void renderFollowup(context);
@@ -493,7 +495,7 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
     refreshNYCode();
     scheduleUpdate();
   });
-  document.addEventListener('change', scheduleUpdate, true);
+  document.addEventListener('change',event=>{if(!priceChart.root.contains(event.target))scheduleUpdate();},true);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleUpdate(); });
   new MutationObserver(scheduleUpdate).observe(document.documentElement, { attributes: true, attributeFilter: ['data-startup'] });
   new MutationObserver(refreshNYCode).observe($('ny-reference'), { subtree: true, childList: true });

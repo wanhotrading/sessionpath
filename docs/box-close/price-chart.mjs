@@ -1,6 +1,6 @@
 import {clock, earlierRows, priceSide, studyMethod} from './model.mjs';
 import {loadBoxStudy} from './card.mjs?v=box-chart-1';
-import {bboxScenario, chartPoints, chartScenario, closingCases} from './chart-scenario.mjs';
+import {bboxScenario, chartRanges, chartScenario, closingCases, minimumPrinted, rememberChartCloses} from './chart-scenario.mjs?v=known-range-1';
 import {mountPricePlot} from './price-plot.mjs';
 import {loadExpansionStudy} from '../range-expansion/panel.mjs?v=box-chart-1';
 import {avrBand, earlierExpansionCounts, expansionObservations, expansionOdds, expansionStage} from '../range-expansion/model.mjs?v=remaining-avr-1';
@@ -42,7 +42,9 @@ export function mountPriceChart(market, readBBox) {
   price.step=ticks[market];
   let ctx, scope='', points=[], signal, rows=null, expansion=null, historyError='', expansionError='', readings=[];
   let chosen=null, extra=null, researchRun=0, runKey='', retryAt=0, lastBbox='', bboxRun=0, plotKey='';
-  const boxCache=new Map(), bboxCache=new Map();
+  const boxCache=new Map(), bboxCache=new Map(), observedRanges=new Map();
+  const collectCloses=rememberChartCloses(market);
+  let ranges=[];
   const plot=mountPricePlot(root.querySelector('svg'),format,ticks[market],select);
   const baseline=()=>({time:points.at(-1)[0], price:points.at(-1)[1]});
 
@@ -58,6 +60,9 @@ export function mountPriceChart(market, readBBox) {
   }
   latest.onclick=restore;
   time.onchange=()=>select(Number(time.value),Number(price.value));
+  price.oninput=()=>{
+    if(Number.isFinite(price.valueAsNumber) && price.valueAsNumber>0) select(Number(time.value),price.valueAsNumber);
+  };
   price.onchange=()=>{
     if(price.valueAsNumber>0) {
       extra=price.valueAsNumber;
@@ -65,6 +70,7 @@ export function mountPriceChart(market, readBBox) {
       update(ctx);
     } else render();
   };
+  price.onblur=()=>{if(ctx && points.length)price.value=format((chosen??baseline()).price);};
   for (const control of [breach,first,route,printed]) control.onchange=()=>{
     field('first-label').hidden=breach.value==='auto';
     if (!chosen) chosen=baseline();
@@ -123,7 +129,7 @@ export function mountPriceChart(market, readBBox) {
     if (!expansion) {cell.textContent=expansionError || 'Reading earlier dates…';return;}
     const i=(t-start)/30, snapshot=ctx.record.snapshot;
     const exact=readings[i], base=readings[Math.min(i,readings.length-1)];
-    const floor=Math.max(base,(Math.max(snapshot.range_high,p)-Math.min(snapshot.range_low,p))/snapshot.avr);
+    const floor=minimumPrinted(ranges[(t-start)/5],p,snapshot.avr,base);
     if (!Number.isFinite(floor)) {cell.textContent='Verified range unavailable.';return;}
     const manual=printed.value!=='' && Number.isFinite(printed.valueAsNumber);
     const value=manual?printed.valueAsNumber/100:floor;
@@ -131,14 +137,16 @@ export function mountPriceChart(market, readBBox) {
     const measured=!manual && Number.isFinite(exact) && Math.abs(exact-floor)<1e-8 && !chosen;
     const [hold,add]=expansionOdds(expansion.counts[i],avrBand(value),expansion.conditioning[expansionStage(start,t)]);
     cell.textContent=hold && add ? pc(hold.probability)+' no further expansion · '+pc(add.probability)+' add ≥25 pp · '+
-      (measured?'observed ':'assuming ')+pc(value)+' AVR printed · '+hold.n+' earlier dates' : 'Too few earlier dates.';
+      (measured?'observed ':manual?'assuming ':'assuming the minimum ')+pc(value)+' AVR printed · '+hold.n+' earlier dates' : 'Too few earlier dates.';
   }
 
   function render() {
     if (!ctx || !points.length) return;
     const {minute:start,endMinute:end}=ctx.window;
     const {time:t,price:p}=chosen??baseline();
-    time.value=String(t); price.value=format(p); latest.hidden=!chosen;
+    time.value=String(t);
+    if(document.activeElement!==price)price.value=format(p);
+    latest.hidden=!chosen;
     plot.position({time:t,price:p});
     const side=priceSide(p,ctx.bounds);
     field('selection').textContent=(chosen?'What if':'Observed')+' · '+clock(t)+' NY · '+format(p)+' · '+sideText[side];
@@ -187,12 +195,14 @@ export function mountPriceChart(market, readBBox) {
     const key=[date,record.contract,cutoff,b.upper,b.lower,b.nyResearchMethod||'',replay].join('|');
     if(key!==scope) {
       scope=key; chosen=null; extra=null; signal=null; rows=null; expansion=null; retryAt=0; historyError=''; expansionError='';
-      boxCache.clear();bboxCache.clear();lastBbox='';++bboxRun; plotKey=''; readings=[];
+      boxCache.clear();bboxCache.clear();observedRanges.clear();lastBbox='';++bboxRun; plotKey=''; readings=[];
       times(time,start,end);times(first,start+5,end);first.value=String(start+5);
       route.value='any';breach.value='auto';field('first-label').hidden=true;printed.value='';
     }
-    points=chartPoints(data);
-    readings=expansionObservations({market,date,contract:record.contract,window,snapshot:record.snapshot,packets:data.packets,
+    points=collectCloses(data);
+    if(data.rangeObservation)observedRanges.set(data.rangeObservation.time,data.rangeObservation);
+    ranges=chartRanges(data,points,observedRanges);
+    readings=expansionObservations({market,date,contract:record.contract,window:data.window,snapshot:record.snapshot,packets:data.packets,
       asOf:data.asOfMinute,replay},readings);
     Object.assign(root.dataset,{date,cutoff,upper:b.upper,lower:b.lower,open});
     content.hidden=false;
