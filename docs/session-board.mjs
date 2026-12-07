@@ -53,8 +53,10 @@ function newCard(window) {
   const period = node('div', 'session-board-window-period');
   period.append(heading);
   windowTitle.append(period);
+  const sourceRow = node('div', 'session-board-source-row');
   const status = node('p', 'session-board-source', 'Awaiting checkpoint');
   status.setAttribute('role', 'status');
+  sourceRow.append(status);
   const checks = node('dl', 'session-board-check');
   const price = node('dd', '', '—');
   const avr = node('dd', '', '—');
@@ -83,9 +85,9 @@ function newCard(window) {
   fallback.readOnly = true;
   fallback.setAttribute('aria-label', heading.textContent + ' TradingView code');
   exportRow.append(copy, count, info, fallback);
-  panel.append(windowHeading, status, containment, context, exportRow);
+  panel.append(windowHeading, sourceRow, containment, context, exportRow);
   panel.hidden = true;
-  return { window, panel, windowTitle, period, status, price, avr, context, copy, count, info, fallback, containment, containmentValue, containmentSample, code: '', key: '' };
+  return { window, panel, windowTitle, period, sourceRow, status, price, avr, context, copy, count, info, fallback, containment, containmentValue, containmentSample, code: '', key: '' };
 }
 
 function showContainment(card, result) {
@@ -104,11 +106,14 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
   board.setAttribute('aria-label', 'Forecast workspace');
   const actions = node('div', 'session-board-actions');
   const backToday = node('button', 'quiet', 'Back to today');
+  backToday.id = 'session-board-back-today';
   backToday.type = 'button';
   backToday.hidden = true;
   backToday.addEventListener('click', () => {
-    $('replay-toggle').checked = false;
-    $('replay-toggle').dispatchEvent(new Event('change', { bubbles: true }));
+    const replay = $('replay-toggle');
+    if (!replay.checked) return;
+    replay.checked = false;
+    replay.dispatchEvent(new Event('change', { bubbles: true }));
   });
   const sample = $('sample-size');
   const label = sample.closest('label');
@@ -151,7 +156,7 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
     mountDashboardTiming(timing, {market, replay:()=>$('replay-toggle').checked, getLatest:()=>livePacket});
   }
   grid.append(left, right);
-  board.append(grid, actions);
+  board.append(grid);
   $('workspace').prepend(board);
   const renderFollowup = mountSessionFollowup(followupPanel, {market, loadResearch: followup.loadResearch, historyURL});
 
@@ -355,6 +360,7 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
       board.dataset.cutoff = windows[selected].cutoff;
       cards[selected].windowTitle.prepend(marketPicker);
       cards[selected].period.append(label);
+      cards[selected].sourceRow.append(actions);
       cards.forEach((card, index) => {
         card.panel.hidden = index !== selected;
         if (card.panel.hidden) {

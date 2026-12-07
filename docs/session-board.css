@@ -117,13 +117,12 @@ html:has(body.session-board-active):not([data-loading-cover]) { overflow-y: auto
   scroll-margin-top: 85px;
 }
 
-.session-board-actions {
+.session-board-source-row {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px 12px;
-  margin-top: 10px;
+  gap: 6px 12px;
 }
 .session-board-actions:not(:has(button:not([hidden]))) { display: none; }
 .session-board .session-board-sample { margin: 0; }
