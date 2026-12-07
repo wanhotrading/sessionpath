@@ -199,6 +199,7 @@ async function checkReplayReturn(context) {
     await historical.waitFor();
     const back = historical.getByRole('button',{name:'Back to today',exact:true});
     await back.waitFor();
+    await page.locator('#sessionpath-price-chart[data-date="'+replayDate+'"][data-cutoff="08:30"] [data-content]:visible').waitFor();
     assert.ok((await back.boundingBox()).y < 240, 'Replay exit is at the top of the mobile forecast card');
     return back;
   };
@@ -275,6 +276,7 @@ async function checkNextWindowPreview(page, market) {
   if (market === 'CL') {
     await page.clock.setFixedTime(new Date(date+'T09:02:00Z'));
     const first = await emit(date+'T09:00:00.000Z',0);
+    await page.locator('#sessionpath-price-chart[data-cutoff="03:00"]').getByText(/Last confirmed close 04:00 NY/).waitFor();
     const button = early.getByRole('button',{name:'Hold to peek 05:00–08:30',exact:true});
     const preview = early.locator('.next-window-preview');
     await button.hover();
@@ -297,6 +299,7 @@ async function checkNextWindowPreview(page, market) {
 
     await page.setViewportSize({width:390,height:844});
     await button.scrollIntoViewIfNeeded();
+    assert.ok(await page.locator('#sessionpath-price-chart').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     const bounds = await button.boundingBox();
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true});
@@ -631,6 +634,27 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
     assert.equal(Number(code[1]),Date.parse('2026-11-27T10:00:00Z'));
     assert.equal(Number(code[2]),Date.parse('2026-11-27T13:30:00Z'));
     assert.equal(Number(code[3]),open);
+    const chart=page.locator('#sessionpath-price-chart');
+    const chartState=await chart.evaluate(el=>({...el.dataset}));
+    assert.equal(chartState.date,'2026-11-27');
+    assert.equal(chartState.cutoff,'05:00');
+    for(const [name,value] of [['upper',open+Number(code[4])],['lower',open-Number(code[5])],['open',open]]) {
+      assert.equal(Number(chartState[name]),value,market+' price chart '+name);
+    }
+    await chart.locator('summary').click();
+    await chart.locator('[data-time]').selectOption('435');
+    await chart.locator('[data-price]').fill(String(open));
+    await chart.locator('[data-price]').press('Tab');
+    await chart.locator('[data-breach]').selectOption('DC');
+    await chart.locator('[data-first]').selectOption('420');
+    await chart.locator('[data-route]').selectOption('returned');
+    assert.match(await chart.locator('[data-selection]').innerText(),/What if · 07:15 NY.*inside the box/);
+    await chart.locator('[data-close]').filter({hasText:/Outside|No matching earlier windows/}).waitFor();
+    assert.match(await chart.locator('[data-condition]').innerText(),/lower outside close at 07:00/);
+    await chart.getByRole('button',{name:'Latest observation'}).click();
+    await chart.locator('summary').click();
+    await copy.click();
+    assert.deepEqual((await page.evaluate(()=>navigator.clipboard.readText())).trim().split('|'),code);
     for(const name of ['BBOX return probability','Continuation & first breach','Session paths']){
       assert.ok(await page.getByRole('heading',{name,exact:true}).first().isVisible(),market+' '+name);
     }

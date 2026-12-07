@@ -489,4 +489,10 @@ export function mountLiveBBoxCheck(host, {
     }
   });
   refreshClock();
+  return async function readScenario(q) {
+    const afternoon = q.observation >= afternoonStart;
+    const days = await loadHistory(afternoon);
+    const model = (afternoon ? afternoonReturnStats : stats)(days,{...q,year:year()});
+    return {remaining:model.remaining,criteria:model.criteria};
+  };
 }

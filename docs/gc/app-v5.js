@@ -1,7 +1,7 @@
 import {loadDashboardResearch} from '../dashboard-data.mjs?v=fast-switch-1';
 import {createSessionPathMemory,SESSION_PATH_CLOSE} from '../session-path-memory.mjs?v=20261124';
 import {applyChartPathOutcomes,compactPathCards} from '../session-path-summary.mjs?v=apply-chart-paths-20261124';
-import {mountSessionBoard,snapshotFields} from '../session-board.mjs?v=replay-return-20261207';
+import {mountSessionBoard,snapshotFields} from '../session-board.mjs?v=box-chart-20261207';
 import {mountMarketEmblem} from './market-emblem.mjs';
 import {mountAssistantForecastAdapter,expansionResult,archivedForecastRecord,loadHistoricalForecast,historicalFeedRecord,ASSISTANT_HISTORY_URL} from '../assistant-forecast-adapter.mjs?v=replay-return-20261207';
 import {mainInputPlan,nyInputPlan,sessionPositions,nyClock} from '../tradingview-live-core.mjs?v=checkpoint-open-20261113';
@@ -11,7 +11,7 @@ import {probabilityMarkup as raised} from './probability-finish.mjs';
 import {flashCopyStatus} from './copy-feedback.mjs';
 import {instrument,dataPath,assetPath,storageKey as marketStorageKey,mountInstrumentSelector,restoreMarketInputs} from './instrument.mjs?v=ud75-20261130';
 import {setupDeviceView} from './device-view.mjs?v=market-row-20261118';
-import {mountLiveBBoxCheck} from '../bbox-live-check.mjs?v=bbox-return-path-20261204';
+import {mountLiveBBoxCheck} from '../bbox-live-check.mjs?v=box-chart-1';
 import {bboxReturnStats,makeBBoxReturnCode} from './bbox-return-core.mjs';
 import {mountForecastContext,renderForecastContext,clearForecastContext} from './forecast-context.mjs?v=avr-comparison-20261204';
 import {mountScreenshotReview} from './screenshot-review.mjs?v=chart-archive-20261121';
@@ -369,7 +369,7 @@ function forecastPreferences(minute,date,knownAt=minute){
   observations:minute!==510&&$('use-checkpoints').checked?state.checkpoints.filter(c=>c.date===date&&c.minute<minute&&c.minute<=knownAt).sort((a,b)=>a.minute-b.minute).slice(-8).map(c=>c.condition):[],
  };
 }
-mountLiveBBoxCheck(bboxCheckPanel,{
+const readBBoxScenario=mountLiveBBoxCheck(bboxCheckPanel,{
  market:instrument.id,
  archiveURL:assetPath('bbox-return-v2.json'),
  feedURL:new URL('/api/autofill',document.querySelector('meta[name="sessionpath-personal-endpoint"]').content).href,
@@ -382,7 +382,7 @@ mountLiveBBoxCheck(bboxCheckPanel,{
  year:()=>$('year').value,isReplay:()=>$('replay-toggle').checked,ready:()=>state.ready,
 });
 mountSessionBoard({
- market:instrument.id,nyClock,mainInputPlan,bboxPanel:bboxCheckPanel,
+ market:instrument.id,nyClock,mainInputPlan,bboxPanel:bboxCheckPanel,readBBoxScenario,
  archive:request=>archivedForecastRecord(state.days,state.timeline,request),
  historyURL:new URL('/api/history',document.querySelector('meta[name="sessionpath-personal-endpoint"]').content).href,
  parseSaved:historicalFeedRecord,
