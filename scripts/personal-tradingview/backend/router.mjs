@@ -4,6 +4,7 @@ import { scanSessionBox } from '../../../docs/box-close/observations.mjs';
 import { verifiedExpansionCheckpoints } from './remaining-expansion.mjs';
 import { verifiedNextWindowObservation } from './next-window-preview.mjs';
 import { verifiedBBoxReturnPath } from './bbox-return-path.mjs';
+import { privateChartQuery, privateChartWindow } from './chart-candles.mjs';
 export const PERSONAL_ORIGIN='https://wanhotrading.github.io';
 export const MAX_BODY_BYTES=16384;
 const encoder=new TextEncoder();
@@ -31,7 +32,7 @@ async function readSnapshot(market,env,current){
 }
 function publicPacket(packet,includeLiveObservations=false){
   if(!packet)return null;
-  const {research_bars,...published}=packet;
+  const {research_bars,chart_candles,...published}=packet;
   const overnight = summarizeOvernightTiming(packet);
   const expansion = verifiedExpansionCheckpoints(packet,followupWindows);
   const preview = includeLiveObservations ? verifiedNextWindowObservation(packet) : null;
@@ -108,8 +109,9 @@ export function createPersonalHandler({now=Date.now,cryptoImpl=globalThis.crypto
       if(origin&&origin!==PERSONAL_ORIGIN)throw new FeedError('ORIGIN_DENIED',403);
       if(origin===PERSONAL_ORIGIN)headers.set('Access-Control-Allow-Origin',origin);
       if(request.method==='OPTIONS'){
-        const privateRead=url.pathname==='/api/snapshots',publicRead=url.pathname==='/api/autofill'&&env.PUBLIC_AUTOFILL_ENABLED==='true',historyRead=url.pathname==='/api/history'&&env.PUBLIC_AUTOFILL_ENABLED==='true';
-        if(origin!==PERSONAL_ORIGIN||(!privateRead&&!publicRead&&!historyRead)||!(historyRead?hasValidHistoryQuery(url,now()):hasValidMarketQuery(url)))throw new FeedError('ORIGIN_DENIED',403);
+        const chartRead=url.pathname==='/api/candles',privateRead=url.pathname==='/api/snapshots'||chartRead,publicRead=url.pathname==='/api/autofill'&&env.PUBLIC_AUTOFILL_ENABLED==='true',historyRead=url.pathname==='/api/history'&&env.PUBLIC_AUTOFILL_ENABLED==='true';
+        const queryValid=chartRead?privateChartQuery(url,now()):historyRead?hasValidHistoryQuery(url,now()):hasValidMarketQuery(url);
+        if(origin!==PERSONAL_ORIGIN||(!privateRead&&!publicRead&&!historyRead)||!queryValid)throw new FeedError('ORIGIN_DENIED',403);
         const allowedHeaders=privateRead?['authorization']:[];
         if(request.headers.get('Access-Control-Request-Method')!=='GET'||(request.headers.get('Access-Control-Request-Headers')??'').split(',').some(x=>x.trim()&&!allowedHeaders.includes(x.trim().toLowerCase())))throw new FeedError('PREFLIGHT_DENIED',403);
         headers.set('Access-Control-Allow-Methods','GET');if(privateRead)headers.set('Access-Control-Allow-Headers','Authorization');headers.set('Access-Control-Max-Age','300');return reply(null,204);
@@ -145,10 +147,16 @@ export function createPersonalHandler({now=Date.now,cryptoImpl=globalThis.crypto
         const saved=await env.PERSONAL_FEEDS.getByName(query.market).getHistory(query.date);
         return reply({date:query.date,market:query.market,cutoff:query.cutoff,...verifiedFirstBreach(saved?.packet,query)});
       }
-      if(url.pathname==='/api/snapshots'&&request.method==='GET'){
-        if(!hasValidMarketQuery(url))throw new FeedError('INVALID_QUERY');
+      if((url.pathname==='/api/snapshots'||url.pathname==='/api/candles')&&request.method==='GET'){
+        const chartRead=url.pathname==='/api/candles';
+        const query=chartRead?privateChartQuery(url,now()):hasValidMarketQuery(url);
+        if(!query)throw new FeedError('INVALID_QUERY');
         const bearer=/^Bearer ([A-Za-z0-9_-]{32,256})$/.exec(request.headers.get('Authorization')??'');
         if(!await authenticateToken(bearer?.[1],env.READ_TOKEN_HASH,cryptoImpl))throw new FeedError('UNAUTHORIZED',401);
+        if(chartRead){
+          const entry=await env.PERSONAL_FEEDS.getByName(query.market).getHistory(query.date);
+          return reply(privateChartWindow(entry?.packet,query));
+        }
         return reply(await readSnapshot(url.searchParams.get('market'),env,now()));
       }
       throw new FeedError('NOT_FOUND',404);

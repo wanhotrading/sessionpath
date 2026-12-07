@@ -18,7 +18,8 @@ function addsHistoryAtSameObservation(current,incoming){
 }
 function addsResearchAtSameObservation(current,incoming){
   return incoming.observedMs===current.observedMs&&incoming.packet.session_date===current.packet.session_date&&
-    incoming.packet.research_bars&&!current.packet.research_bars;
+    ((incoming.packet.research_bars&&!current.packet.research_bars) ||
+      incoming.packet.chart_candles?.some((row,i)=>row && !current.packet.chart_candles?.[i]));
 }
 
 export function decideFeedUpdate(current,incoming){
@@ -78,6 +79,14 @@ export async function reconcileFrozenCheckpoints(current,incoming){
   // A later delivery can fill gaps or extend coverage. Freeze the first H/L/C
   // to prevent a provider correction changing an already displayed first breach.
   if(length)packet.research_bars=Array.from({length},(_,i)=>researchBars[i]??suppliedBars[i]??null);
+  const priorChart=(sameDay?current.packet.chart_candles:null)??[], newChart=incoming.packet.chart_candles??[];
+  const chartLength=Math.max(priorChart.length,newChart.length);
+  if(chartLength)packet.chart_candles=Array.from({length:chartLength},(_,i)=>{
+    if(priorChart[i])return priorChart[i];
+    const bar=newChart[i], j=i*3;
+    if(!bar || (researchBars[j]!=null && bar.slice(1).some((v,k)=>v!==researchBars[j+k])))return null;
+    return bar;
+  });
   const endpointCloses={...(sameDay?current.packet.endpoint_closes:null)};
   for(const cutoff of ['05:00','08:30']){
     const snapshot=snapshots.find(s=>s.cutoff===cutoff);
@@ -111,7 +120,8 @@ export class PersonalFeedStore {
     const date=entry.packet.session_date,key='history:'+date,prior=await tx.get(key);
     if(prior&&JSON.stringify(prior.snapshotHashes)===JSON.stringify(entry.snapshotHashes)&&
        JSON.stringify(prior.packet.endpoint_closes)===JSON.stringify(entry.packet.endpoint_closes)&&
-       JSON.stringify(prior.packet.research_bars)===JSON.stringify(entry.packet.research_bars))return;
+       JSON.stringify(prior.packet.research_bars)===JSON.stringify(entry.packet.research_bars)&&
+       JSON.stringify(prior.packet.chart_candles)===JSON.stringify(entry.packet.chart_candles))return;
     if(prior&&decideFeedUpdate(prior,entry).status!=='accepted')return;
     await tx.put(key,entry);
     if(prior)return;
