@@ -6,7 +6,7 @@ import { createSavedCheckpointReader } from './saved-forecast-checkpoints.mjs?v=
 import { archivedResearchBar, contractSymbol } from './followup-observations.mjs?v=2';
 import { mountSessionFollowup } from './session-followup.mjs?v=box-chart-1';
 import { mountRemainingExpansion } from './range-expansion/panel.mjs?v=box-chart-1';
-import { mountPriceChart } from './box-close/price-chart.mjs?v=known-range-1';
+import { mountPriceChart } from './box-close/price-chart.mjs?v=candles-1';
 import { mountNextWindowPreview, nextWindowInputs } from './next-window-preview.mjs';
 
 const windows = [
@@ -145,7 +145,6 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
   left.append(...cards.map(card => card.panel));
   if (bboxPanel) left.append(bboxPanel);
   const priceChart = mountPriceChart(market,readBBoxScenario);
-  left.append(priceChart.root);
   const paths = $('sessions-section');
   const right = node('div', 'session-board-right');
   const followupPanel = node('section', 'research-followup');
@@ -159,7 +158,7 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
     mountDashboardTiming(timing, {market, replay:()=>$('replay-toggle').checked, getLatest:()=>livePacket});
   }
   grid.append(left, right);
-  board.append(grid);
+  board.append(grid, priceChart.root);
   $('workspace').prepend(board);
   const renderFollowup = mountSessionFollowup(followupPanel, {market, loadResearch: followup.loadResearch, historyURL,onSignal:priceChart.observe});
 

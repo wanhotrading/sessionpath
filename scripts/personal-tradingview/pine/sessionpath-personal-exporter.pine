@@ -362,12 +362,15 @@ if sourceConfirmed and (inOvernight or clockMinute == 510)
 // Rolling H/L/C in integer ticks, indexed by the opening minute from 03:00 NY.
 // Null triplets preserve gaps; TradingView never substitutes a neighbouring bar.
 var array<string> researchBars = array.new<string>(468, "null")
+var array<string> chartOpens = array.new<string>(156, "null")
 var int researchDay = na
 if sourceConfirmed and weekdayTarget and clockMinute >= 180 and clockMinute < 960
     if na(researchDay) or researchDay != targetDay
         array.fill(researchBars, "null")
+        array.fill(chartOpens, "null")
         researchDay := targetDay
     int offset = 3 * int((clockMinute - 180) / 5)
+    array.set(chartOpens, int(offset / 3), str.tostring(int(math.round(sourceOpen / syminfo.mintick))))
     array.set(researchBars, offset, str.tostring(int(math.round(sourceHigh / syminfo.mintick))))
     array.set(researchBars, offset + 1, str.tostring(int(math.round(sourceLow / syminfo.mintick))))
     array.set(researchBars, offset + 2, str.tostring(int(math.round(sourceClose / syminfo.mintick))))
@@ -394,6 +397,16 @@ f_packet(string first, string second, string third, int observedAt, float lastPr
             string bars = ",\"research_bars\":[" + array.join(array.slice(researchBars, 0, length), ",") + "]"
             if str.length(packet) + str.length(bars) + 1 <= 8192
                 packet += bars
+            // Completed candles for the owner's authenticated chart. Forecast and research payloads have priority.
+            if observedMinute <= 960
+                int count = int(length / 3)
+                string lastOpen = array.get(chartOpens, count - 1)
+                string lastBar = ",\"chart\":{\"bar\":[" + lastOpen + "," + array.join(array.slice(researchBars, length - 3, length), ",") + "]"
+                string opens = ",\"opens\":[" + array.join(array.slice(chartOpens, 0, count), ",") + "]"
+                if str.length(packet) + str.length(lastBar) + str.length(opens) + 2 <= 8192
+                    packet += lastBar + opens + "}"
+                else if str.length(packet) + str.length(lastBar) + 2 <= 8192
+                    packet += lastBar + "}"
     packet += "}"
     if str.length(packet) > 8192
         runtime.error("Personal snapshot packet exceeds the 8192-character safety bound.")

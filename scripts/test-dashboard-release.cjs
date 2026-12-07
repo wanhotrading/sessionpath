@@ -619,6 +619,47 @@ function mockDiscordMacro(route) {
   const packet = {version:1, status:{connected:true}, baseline:true, records};
   return route.fulfill({headers,contentType:'text/event-stream',body:'event: feed\ndata: '+JSON.stringify(packet)+'\n\n'});
 }
+async function checkCandleChart(page,chart,market,open) {
+  const size=await chart.evaluate(el=>({width:el.getBoundingClientRect().width,
+    grid:el.parentElement.querySelector('.session-board-grid').getBoundingClientRect().width,
+    height:el.querySelector('svg').getBoundingClientRect().height}));
+  assert.ok(size.width>=size.grid-2 && size.height>=310,market+' chart spans both columns');
+  const dialog=chart.locator('dialog');
+  const tick={CL:.01,NQ:.25,ES:.25,GC:.1}[market];
+  const price=n=>Number((open+n*tick).toFixed(3));
+  const key='private-chart-browser-test-only-000000000';
+  let requests=0;
+  const pattern='https://sessionpath-personal.jjj-jason2345.workers.dev/api/candles?**';
+  await page.route(pattern,route=>{
+    const req=route.request(),url=new URL(req.url());
+    assert.equal(req.headers().authorization,'Bearer '+key);
+    assert.equal(url.searchParams.get('market'),market);
+    requests++;
+    return route.fulfill({json:{schema:'sessionpath.private.candles.v1',market,contract:market+'1!',cutoff:'05:00',
+      date:'2026-11-27',through:315,bars:[[305,open,price(4),price(-3),price(2)],[310,price(3),price(5),open,price(1)],
+        [315,null,price(3),price(-2),open]]}});
+  });
+  try {
+    await chart.getByRole('button',{name:'Candle data'}).click();
+    assert.equal(requests,0);
+    await dialog.getByLabel('Private candle read key').fill(key);
+    await dialog.getByRole('button',{name:'Connect privately'}).click();
+    await dialog.getByText('Private candle feed connected.').waitFor();
+    await dialog.getByRole('button',{name:'Close',exact:true}).click();
+    for(const kind of ['up','down','hlc'])assert.equal(await chart.locator('g.price-candle.'+kind).count(),1);
+    assert.equal(await chart.locator('g.price-candle.hlc rect').getAttribute('visibility'),'hidden');
+    await chart.locator('summary').click();
+    await chart.locator('[data-time]').selectOption('310');
+    assert.match(await chart.locator('[data-bar]').innerText(),/05:05–05:10 NY · O /);
+    await chart.getByRole('button',{name:'Latest observation'}).click();
+    await chart.locator('summary').click();
+    await chart.getByRole('button',{name:'Candle data'}).click();
+    await dialog.getByRole('button',{name:'Disconnect private candles'}).click();
+    await dialog.getByRole('button',{name:'Close',exact:true}).click();
+    assert.equal(await chart.locator('g.price-candle').count(),0);
+    assert.equal(requests,1);
+  } finally {await page.unroute(pattern);}
+}
 async function checkMarket(browser,[market,path,open,avr,prefix]){
   const context=await browser.newContext({timezoneId:'America/New_York',permissions:['clipboard-read','clipboard-write']});
   try {
@@ -663,6 +704,7 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
     for(const [name,value] of [['upper',open+Number(code[4])],['lower',open-Number(code[5])],['open',open]]) {
       assert.equal(Number(chartState[name]),value,market+' price chart '+name);
     }
+    await checkCandleChart(page,chart,market,open);
     await chart.locator('summary').click();
     await chart.locator('[data-time]').selectOption('435');
     await chart.locator('[data-price]').fill(String(open));
@@ -698,9 +740,9 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
  const dir=await mkdtemp(join(tmpdir(),'sessionpath-release-'));
  let server,browser;
  try{
-   await symlink(resolve('docs'),join(dir,'sessionpath'),'dir');
-   server=spawn('python3',['-m','http.server','18763','--bind','127.0.0.1','--directory',dir],{stdio:'ignore'});
-   for(let i=0;i<50;i++){try{if((await fetch(base)).ok)break;}catch{} await new Promise(resolve=>setTimeout(resolve,100));}
+   await symlink(resolve('docs'),join(dir,'sessionpath'),process.platform==='win32'?'junction':'dir');
+   server=spawn(process.env.PYTHON||'python3',['-m','http.server','18763','--bind','127.0.0.1','--directory',dir],{stdio:'ignore'});
+   for(let i=0;i<50;i++){try{if((await fetch(base,{method:'HEAD'})).ok)break;}catch{} await new Promise(resolve=>setTimeout(resolve,100));}
    browser=await chromium.launch({channel:'chrome',headless:true});
    await checkTransitionArtwork(browser);
    for(const sample of cases)await checkMarket(browser,sample);

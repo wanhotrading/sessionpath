@@ -1,7 +1,9 @@
 import {clock, earlierRows, priceSide, studyMethod} from './model.mjs';
 import {loadBoxStudy} from './card.mjs?v=box-chart-1';
 import {bboxScenario, chartRanges, chartScenario, closingCases, minimumPrinted, rememberChartCloses} from './chart-scenario.mjs?v=known-range-1';
-import {mountPricePlot} from './price-plot.mjs';
+import {mountPricePlot} from './price-plot.mjs?v=candles-1';
+import {chartBars,readChartExport} from './chart-candles.mjs';
+import {privateCandleReader} from './private-candles.mjs';
 import {loadExpansionStudy} from '../range-expansion/panel.mjs?v=box-chart-1';
 import {avrBand, earlierExpansionCounts, expansionObservations, expansionOdds, expansionStage} from '../range-expansion/model.mjs?v=remaining-avr-1';
 import {bboxDistanceBand} from '../bbox-ny-return.mjs?v=bbox-return-quartiles-20261125';
@@ -22,10 +24,10 @@ export function mountPriceChart(market, readBBox) {
   root.id='sessionpath-price-chart';
   root.className='session-price-chart';
   root.setAttribute('aria-label','SessionPath price chart');
-  root.innerHTML='<header><h2>SessionPath price chart</h2><button type="button" class="quiet" data-latest hidden>Latest observation</button></header>'+
+  root.innerHTML='<header><h2>SessionPath price chart</h2><div class="price-chart-tools"><button type="button" class="quiet" data-latest hidden>Latest observation</button><button type="button" class="quiet" data-data-button>Candle data</button></div></header>'+
     '<p data-meta class="compact-note" role="status"></p><div data-content hidden>'+
-    '<svg class="session-price-plot" role="img" aria-label="Frozen SessionPath upper and lower edges, decision open and confirmed five-minute closes"></svg>'+
-    '<p data-source class="compact-note"></p><p data-selection></p><dl class="price-chart-odds">'+
+    '<svg class="session-price-plot" role="img" aria-label="Five-minute price bars with frozen SessionPath upper and lower edges and decision open"></svg>'+
+    '<p data-source class="compact-note"></p><p data-bar></p><p data-selection></p><dl class="price-chart-odds">'+
     '<div><dt>Box-end close</dt><dd data-close></dd></div><div><dt>BBOX return</dt><dd data-bbox></dd></div>'+
     '<div><dt>Remaining expansion</dt><dd data-expansion></dd></div></dl>'+
     '<details class="price-assumptions"><summary>Explore a price and time</summary><div class="price-controls">'+
@@ -34,7 +36,12 @@ export function mountPriceChart(market, readBBox) {
     '<label data-first-label hidden>First breach at<select data-first></select></label>'+
     '<label>Five-minute close path<select data-route><option value="any">Any path</option><option value="returned">Returned and stayed inside</option><option value="again">Outside again after a return</option><option value="held">Stayed outside from first breach</option></select></label>'+
     '<label>Assumed AVR printed · %<input data-printed type="number" min="0" step="0.1" placeholder="Use observed range"></label>'+
-    '</div></details><p class="compact-note" data-condition></p></div>';
+    '</div></details><p class="compact-note" data-condition></p></div>'+
+    '<dialog data-data-dialog aria-label="Candle data"><header><h2>Candle data</h2><button type="button" class="quiet" data-dismiss>Close</button></header>'+
+    '<form data-unlock><label>Private candle read key<input type="password" data-key autocomplete="off" spellcheck="false"></label><button type="submit">Connect privately</button></form>'+
+    '<button type="button" data-lock hidden>Disconnect private candles</button><p data-access role="status"></p>'+
+    '<label class="price-chart-file">TradingView five-minute CSV<input type="file" accept=".csv,text/csv" data-file></label>'+
+    '<p data-import-status role="status"></p></dialog>';
   const field=name=>root.querySelector('[data-'+name+']');
   const meta=field('meta'), content=field('content'), latest=field('latest'), time=field('time'), price=field('price');
   const breach=field('breach'), first=field('first'), route=field('route'), printed=field('printed');
@@ -44,7 +51,39 @@ export function mountPriceChart(market, readBBox) {
   let chosen=null, extra=null, researchRun=0, runKey='', retryAt=0, lastBbox='', bboxRun=0, plotKey='';
   const boxCache=new Map(), bboxCache=new Map(), observedRanges=new Map();
   const collectCloses=rememberChartCloses(market);
-  let ranges=[];
+  let ranges=[],bars=[],barsByTime=new Map(),imported=null,importScope='';
+  const reader=privateCandleReader(market,()=>{syncAccess();if(ctx)update(ctx);});
+  const dialog=field('data-dialog');
+  function syncAccess(){
+    field('unlock').hidden=reader.connected;field('lock').hidden=!reader.active;
+    field('access').textContent=reader.message;
+  }
+  field('data-button').onclick=()=>{syncAccess();dialog.showModal();};
+  field('dismiss').onclick=()=>dialog.close();
+  field('unlock').onsubmit=e=>{
+    e.preventDefault();
+    if(!ctx || ctx.record.contract.split(':').at(-1)!==market+'1!'){
+      field('access').textContent='Select a verified continuous futures window to connect.';return;
+    }
+    const entry=field('key');
+    if(!reader.connect(entry.value.trim())) {field('access').textContent='Enter your private read key.';return;}
+    entry.value='';syncAccess();
+  };
+  field('lock').onclick=()=>reader.disconnect();
+  field('file').onchange=async e=>{
+    const file=e.target.files[0], originalScope=importScope;
+    e.target.value='';if(!file)return;
+    try{
+      if(!ctx)throw Error('Select a verified SessionPath window first.');
+      if(file.size>20*1024*1024)throw Error('Choose a CSV under 20 MB.');
+      const text=await file.text();
+      if(originalScope!==importScope || !ctx)return;
+      const coverage=readChartExport(text,{...ctx,...ctx.record,name:file.name,tick:ticks[market],
+        barAt:t=>reader.bars.get(t)??ctx.barAt?.(t)});
+      imported=new Map([...(imported??[]),...coverage]);update(ctx);
+      field('import-status').textContent=coverage.size+' completed five-minute candles loaded on this device.';
+    }catch(err){field('import-status').textContent=err.message;}
+  };
   const plot=mountPricePlot(root.querySelector('svg'),format,ticks[market],select);
   const baseline=()=>({time:points.at(-1)[0], price:points.at(-1)[1]});
 
@@ -149,6 +188,10 @@ export function mountPriceChart(market, readBBox) {
     latest.hidden=!chosen;
     plot.position({time:t,price:p});
     const side=priceSide(p,ctx.bounds);
+    const bar=barsByTime.get(t);
+    field('bar').textContent=bar ? clock(t-5)+'–'+clock(t)+' NY · '+(bar.open==null?'Open unavailable':'O '+format(bar.open))+
+      ' · H '+format(bar.high)+' · L '+format(bar.low)+' · C '+format(bar.close) : '';
+    field('bar').hidden=!bar;
     field('selection').textContent=(chosen?'What if':'Observed')+' · '+clock(t)+' NY · '+format(p)+' · '+sideText[side];
     const sc=chartScenario({signal,bounds:ctx.bounds,start,minute:t,assumed:breach.value,firstAt:Number(first.value)});
     const observed=points.at(-1);
@@ -186,12 +229,16 @@ export function mountPriceChart(market, readBBox) {
     const b=data?.bounds, open=data?.record?.snapshot.reference_price;
     const valid=[b?.lower,open,b?.upper].every(Number.isFinite) && b.lower<=open && open<=b.upper && b.lower<b.upper;
     if (!valid) {
+      reader.refresh(null);
       ctx=null; scope='';runKey='';++researchRun;++bboxRun;lastBbox='';points=[];plotKey='';content.hidden=true;latest.hidden=true;
       for(const key of ['date','cutoff','upper','lower','open'])delete root.dataset[key];
       meta.textContent='Waiting for a verified '+market+' SessionPath box.'; return;
     }
     ctx=data;
     const {date,record,window:{minute:start,endMinute:end,cutoff},replay}=data;
+    const fileScope=[date,record.contract,cutoff,replay].join('|');
+    if(fileScope!==importScope){importScope=fileScope;imported=null;field('import-status').textContent='Files stay on this device.';}
+    reader.refresh(data);
     const key=[date,record.contract,cutoff,b.upper,b.lower,b.nyResearchMethod||'',replay].join('|');
     if(key!==scope) {
       scope=key; chosen=null; extra=null; signal=null; rows=null; expansion=null; retryAt=0; historyError=''; expansionError='';
@@ -199,9 +246,13 @@ export function mountPriceChart(market, readBBox) {
       times(time,start,end);times(first,start+5,end);first.value=String(start+5);
       route.value='any';breach.value='auto';field('first-label').hidden=true;printed.value='';
     }
-    points=collectCloses(data);
+    bars=chartBars(data,imported,reader.bars);
+    barsByTime=new Map(bars.map(bar=>[bar.time,bar]));
+    const closes=new Map(collectCloses(data));
+    for(const bar of bars)closes.set(bar.time,bar.close);
+    points=[...closes].sort((a,b)=>a[0]-b[0]);
     if(data.rangeObservation)observedRanges.set(data.rangeObservation.time,data.rangeObservation);
-    ranges=chartRanges(data,points,observedRanges);
+    ranges=chartRanges({...data,barAt:t=>barsByTime.get(t)??data.barAt?.(t)},points,observedRanges);
     readings=expansionObservations({market,date,contract:record.contract,window:data.window,snapshot:record.snapshot,packets:data.packets,
       asOf:data.asOfMinute,replay},readings);
     Object.assign(root.dataset,{date,cutoff,upper:b.upper,lower:b.lower,open});
@@ -210,8 +261,13 @@ export function mountPriceChart(market, readBBox) {
     const last=points.at(-1);
     field('source').textContent=points.length>1?'Last confirmed close '+clock(last[0])+' NY · '+format(last[1])+' · Gaps mark missing closes.':
       'Decision open verified. Five-minute closes appear as they become available.';
-    const nextPlot=JSON.stringify([points,extra]);
-    if(nextPlot!==plotKey){plotKey=nextPlot;plot.draw({points,start,end,open,...b,extra});}
+    if(bars.length){
+      const full=bars.filter(bar=>bar.open!==null).length;
+      const legend=[full && full+' candlestick'+(full===1?'':'s'),full<bars.length && (bars.length-full)+' H/L/C bars (open unavailable)'].filter(Boolean);
+      field('source').textContent+=' '+legend.join(' · ')+'.';
+    }
+    const nextPlot=JSON.stringify([points,bars,extra]);
+    if(nextPlot!==plotKey){plotKey=nextPlot;plot.draw({points,bars,start,end,open,...b,extra});}
     loadResearch(studyMethod(start,b.nyResearchMethod));
     render();
   }

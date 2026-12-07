@@ -7,6 +7,7 @@ body.session-board-active {
 
 .session-price-chart {
   min-width: 0;
+  margin-top: 12px;
   padding: clamp(12px, 2.2vw, 19px);
   color: #edf0fc;
   background: linear-gradient(145deg, rgba(31,44,70,.94), rgba(15,24,44,.94));
@@ -19,7 +20,27 @@ body.session-board-active {
 .session-price-chart h2, .session-price-chart p { margin: 0; }
 .session-price-chart [data-meta], .session-price-chart [data-condition], .session-price-chart [data-source] { color: #becae0; font-size: 12px; margin-top: 6px; line-height: 1.5; }
 .session-price-chart [data-selection] { font-weight: 650; margin-top: 12px; font-variant-numeric: tabular-nums; }
-.session-price-plot { display: block; width: 100%; height: 228px; margin-top: 10px; background: rgba(12,20,36,.5); border-radius: 9px; touch-action: pan-y; cursor: crosshair; }
+.session-price-plot { display: block; width: 100%; height: clamp(320px, 49vh, 610px); margin-top: 10px; background: rgba(12,20,36,.5); border-radius: 9px; touch-action: pan-y; cursor: crosshair; }
+.session-price-chart [data-bar] { min-height: 1.5em; font-variant-numeric: tabular-nums; font-size: 13px; }
+.price-candle.up { color: #72dfc5; }
+.price-candle.down { color: #ff9ca5; }
+.price-candle.flat, .price-candle.hlc { color: #c6d3e6; }
+.price-candle { stroke: currentColor; stroke-width: 1.3; }
+.price-candle rect { fill: currentColor; stroke: none; }
+.price-chart-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.session-price-chart [data-import-status] { font-size: 12px; }
+.session-price-chart [data-data-dialog] { width: min(390px, calc(100vw - 28px)); max-height: 85svh; border: 1px solid #a8b7d766; border-radius: 15px; padding: 18px; background: #162239; color: #eef2fc; }
+.session-price-chart [data-data-dialog]::backdrop { background: #070c19ac; }
+.session-price-chart [data-data-dialog] form, .session-price-chart .price-chart-file { display: grid; gap: 8px; margin-block: 15px 5px; }
+.session-price-chart [data-data-dialog] input { display: block; width: 100%; box-sizing: border-box; margin-top: 5px; }
+.session-price-chart [data-data-dialog] [role=status] { font-size: 12px; color: #c9d5e8; }
+@media (min-width: 1500px) {
+  .session-board-active main#workspace:has(.session-price-chart) { width: 100% !important; }
+  .session-board-active .session-board-grid, .session-board-active .session-board-source-row { max-width: 1414px; margin-inline: auto; }
+}
+@media (max-width: 600px) {
+  .session-price-plot { height: clamp(290px, 51svh, 430px); }
+}
 .price-axis { fill: #c7d0e4; font: 11px system-ui, sans-serif; }
 .price-band.up { fill: #49bd9e; opacity: .23; }
 .price-band.down { fill: #ed797d; opacity: .19; }

@@ -106,6 +106,67 @@ function recoverCandleSnapshots(evidence, {date, market, observedMs, known}) {
   return result;
 }
 
+// chart-candles.mjs
+
+const candleWindows={'03:00':[180,300],'05:00':[300,510],'08:30':[510,960]};
+const barMs=300000;
+
+// An optional chart observation can never invalidate a good forecast packet.
+function verifiedChartRows(input, research, {date,market,observedMs,lastPrice}) {
+  if(!input || typeof input!=='object')return null;
+  const count=(observedMs-nyEpoch(date,'03:00'))/barMs;
+  if(!Number.isInteger(count) || count<1 || count>156)return null;
+  const tick=PERSONAL_MARKETS[market], limit=1e9/tick;
+  const goodTick=v=>Number.isSafeInteger(v) && v>0 && v<=limit;
+  const rows=Array(count).fill(null), opens=input.opens;
+  if(research && Array.isArray(opens) && opens.length<=count) {
+    for(let i=0;i<opens.length;i++) {
+      const o=opens[i], index=count-opens.length+i, j=index*3;
+      const h=research[j],l=research[j+1],c=research[j+2];
+      if(goodTick(o) && goodTick(h) && o>=l && o<=h)rows[index]=[o,h,l,c];
+    }
+  }
+  const last=input.bar;
+  if(Array.isArray(last) && last.length===4 && last.every(goodTick)) {
+    const [o,h,l,c]=last, j=(count-1)*3;
+    const agrees=!research || research[j]==null || (h===research[j] && l===research[j+1] && c===research[j+2]);
+    if(agrees && l<=Math.min(o,c) && h>=Math.max(o,c) && c===Math.round(lastPrice/tick))rows[count-1]=last;
+  }
+  return rows.some(Boolean)?rows:null;
+}
+
+function privateChartQuery(url, now) {
+  const q=url.searchParams, market=q.get('market'), date=q.get('date'), cutoff=q.get('cutoff'), have=q.get('have')??'';
+  if(!Object.hasOwn(PERSONAL_MARKETS,market) || !Object.hasOwn(candleWindows,cutoff) || !validDate(date) ||
+      date>nyDate(now) || !/^[012]{0,90}$/.test(have) || q.getAll('have').length>1 ||
+      [...q.keys()].some(k=>!['market','date','cutoff','have'].includes(k)) ||
+      ['market','date','cutoff'].some(k=>q.getAll(k).length!==1))return null;
+  const [start,end]=candleWindows[cutoff];
+  return have.length<=(end-start)/5 ? {market,date,cutoff,have,start,end} : null;
+}
+
+function privateChartWindow(packet,{market,date,cutoff,have,start,end}) {
+  const result={schema:'sessionpath.private.candles.v1',market,date,cutoff,contract:market+'1!',through:start,bars:[]};
+  const snapshot=packet?.snapshots?.find(s=>s.cutoff===cutoff);
+  if(!snapshot || packet.market!==market || packet.session_date!==date || packet.source_symbol!==result.contract ||
+      !packet.confirmed || packet.timeframe!=='5' || packet.backadjustment!=='off')return result;
+  const tick=PERSONAL_MARKETS[market], research=packet.research_bars??[], full=packet.chart_candles??[];
+  const through=Math.min(end, start+5*Math.floor((Date.parse(packet.observed_at)-nyEpoch(date,cutoff))/barMs));
+  for(let t=start+5;t<=through;t+=5) {
+    const i=(t-180)/5-1,j=i*3, slot=(t-start)/5-1;
+    let row=full[i];
+    if(!row) {
+      if(!Number.isFinite(research[j]))continue;
+      const h=research[j],l=research[j+1],c=research[j+2],o=t===start+5?Math.round(snapshot.reference_price/tick):null;
+      row=[o!==null && o>=l && o<=h ? o:null,h,l,c];
+    }
+    if(Number(have[slot]??0)>=(row[0]===null?1:2))continue;
+    result.bars.push([t,...row.map(v=>v===null?null:Number((v*tick).toFixed(2)))]);
+  }
+  result.through=Math.max(start,through);
+  return result;
+}
+
 // validation.mjs
 const PERSONAL_SCHEMA = 'sessionpath.personal.tradingview.v1';
 const PERSONAL_AVR_PROFILE = 'continuous-prior10-0930-1600-frozen-before1930-v1';
@@ -214,7 +275,7 @@ function normalizeSnapshot(s,{date,market,observedMs,tick,decisionOpen}){
   return result;
 }
 function normalizePacket(input,{now=Date.now()}={}){
-  keys(input,['schema','token','market','source_symbol','timeframe','timezone','observed_at','sent_at','session_date','avr_profile','feed_type','backadjustment','snapshots','last_price','confirmed','checkpoint_timing','research_bars','recovery']);
+  keys(input,['schema','token','market','source_symbol','timeframe','timezone','observed_at','sent_at','session_date','avr_profile','feed_type','backadjustment','snapshots','last_price','confirmed','checkpoint_timing','research_bars','recovery','chart']);
   if(input.schema!==PERSONAL_SCHEMA||!Object.hasOwn(PERSONAL_MARKETS,input.market)||input.source_symbol!==input.market+'1!'||input.timeframe!=='5'||input.timezone!=='America/New_York'||input.confirmed!==true||input.feed_type!=='continuous_front_contract'||input.backadjustment!=='off'||input.avr_profile!==PERSONAL_AVR_PROFILE)bad('INVALID_FEED');
   const observedMs=instant(input.observed_at),sentMs=instant(input.sent_at);
   if(observedMs%300000||observedMs>now+5000||now-observedMs>180000||sentMs<observedMs||sentMs>now+30000||now-sentMs>180000||sentMs-observedMs>180000)bad('STALE_TRANSPORT');
@@ -255,7 +316,8 @@ function normalizePacket(input,{now=Date.now()}={}){
   }
   const tick=PERSONAL_MARKETS[input.market],lastPrice=price(input.last_price,tick);
   const researchBars=normalizeResearchBars(input.research_bars,{date:input.session_date,observedMs,tick,lastPrice});
-  return {schema:PERSONAL_SCHEMA,market:input.market,source_symbol:input.source_symbol,timeframe:'5',timezone:'America/New_York',confirmed:true,observed_at:new Date(observedMs).toISOString(),sent_at:new Date(sentMs).toISOString(),session_date:input.session_date,avr_profile:PERSONAL_AVR_PROFILE,feed_type:'continuous_front_contract',backadjustment:'off',snapshots,last_price:lastPrice,...(decisionOpen?{checkpoint_timing:DECISION_OPEN_TIMING}:{}),...(researchBars?{research_bars:researchBars}:{})};
+  const chartRows=verifiedChartRows(input.chart,researchBars,{date:input.session_date,market:input.market,observedMs,lastPrice});
+  return {schema:PERSONAL_SCHEMA,market:input.market,source_symbol:input.source_symbol,timeframe:'5',timezone:'America/New_York',confirmed:true,observed_at:new Date(observedMs).toISOString(),sent_at:new Date(sentMs).toISOString(),session_date:input.session_date,avr_profile:PERSONAL_AVR_PROFILE,feed_type:'continuous_front_contract',backadjustment:'off',snapshots,last_price:lastPrice,...(decisionOpen?{checkpoint_timing:DECISION_OPEN_TIMING}:{}),...(researchBars?{research_bars:researchBars}:{}),...(chartRows?{chart_candles:chartRows}:{})};
 }
 
 function normalizeResearchBars(values,{date,observedMs,tick,lastPrice}){
@@ -292,7 +354,8 @@ function addsHistoryAtSameObservation(current,incoming){
 }
 function addsResearchAtSameObservation(current,incoming){
   return incoming.observedMs===current.observedMs&&incoming.packet.session_date===current.packet.session_date&&
-    incoming.packet.research_bars&&!current.packet.research_bars;
+    ((incoming.packet.research_bars&&!current.packet.research_bars) ||
+      incoming.packet.chart_candles?.some((row,i)=>row && !current.packet.chart_candles?.[i]));
 }
 
 function decideFeedUpdate(current,incoming){
@@ -352,6 +415,14 @@ async function reconcileFrozenCheckpoints(current,incoming){
   // A later delivery can fill gaps or extend coverage. Freeze the first H/L/C
   // to prevent a provider correction changing an already displayed first breach.
   if(length)packet.research_bars=Array.from({length},(_,i)=>researchBars[i]??suppliedBars[i]??null);
+  const priorChart=(sameDay?current.packet.chart_candles:null)??[], newChart=incoming.packet.chart_candles??[];
+  const chartLength=Math.max(priorChart.length,newChart.length);
+  if(chartLength)packet.chart_candles=Array.from({length:chartLength},(_,i)=>{
+    if(priorChart[i])return priorChart[i];
+    const bar=newChart[i], j=i*3;
+    if(!bar || (researchBars[j]!=null && bar.slice(1).some((v,k)=>v!==researchBars[j+k])))return null;
+    return bar;
+  });
   const endpointCloses={...(sameDay?current.packet.endpoint_closes:null)};
   for(const cutoff of ['05:00','08:30']){
     const snapshot=snapshots.find(s=>s.cutoff===cutoff);
@@ -385,7 +456,8 @@ class PersonalFeedStore {
     const date=entry.packet.session_date,key='history:'+date,prior=await tx.get(key);
     if(prior&&JSON.stringify(prior.snapshotHashes)===JSON.stringify(entry.snapshotHashes)&&
        JSON.stringify(prior.packet.endpoint_closes)===JSON.stringify(entry.packet.endpoint_closes)&&
-       JSON.stringify(prior.packet.research_bars)===JSON.stringify(entry.packet.research_bars))return;
+       JSON.stringify(prior.packet.research_bars)===JSON.stringify(entry.packet.research_bars)&&
+       JSON.stringify(prior.packet.chart_candles)===JSON.stringify(entry.packet.chart_candles))return;
     if(prior&&decideFeedUpdate(prior,entry).status!=='accepted')return;
     await tx.put(key,entry);
     if(prior)return;
@@ -672,7 +744,7 @@ async function readSnapshot(market,env,current){
 }
 function publicPacket(packet,includeLiveObservations=false){
   if(!packet)return null;
-  const {research_bars,...published}=packet;
+  const {research_bars,chart_candles,...published}=packet;
   const overnight = summarizeOvernightTiming(packet);
   const expansion = verifiedExpansionCheckpoints(packet,followupWindows);
   const preview = includeLiveObservations ? verifiedNextWindowObservation(packet) : null;
@@ -749,8 +821,9 @@ function createPersonalHandler({now=Date.now,cryptoImpl=globalThis.crypto}={}){
       if(origin&&origin!==PERSONAL_ORIGIN)throw new FeedError('ORIGIN_DENIED',403);
       if(origin===PERSONAL_ORIGIN)headers.set('Access-Control-Allow-Origin',origin);
       if(request.method==='OPTIONS'){
-        const privateRead=url.pathname==='/api/snapshots',publicRead=url.pathname==='/api/autofill'&&env.PUBLIC_AUTOFILL_ENABLED==='true',historyRead=url.pathname==='/api/history'&&env.PUBLIC_AUTOFILL_ENABLED==='true';
-        if(origin!==PERSONAL_ORIGIN||(!privateRead&&!publicRead&&!historyRead)||!(historyRead?hasValidHistoryQuery(url,now()):hasValidMarketQuery(url)))throw new FeedError('ORIGIN_DENIED',403);
+        const chartRead=url.pathname==='/api/candles',privateRead=url.pathname==='/api/snapshots'||chartRead,publicRead=url.pathname==='/api/autofill'&&env.PUBLIC_AUTOFILL_ENABLED==='true',historyRead=url.pathname==='/api/history'&&env.PUBLIC_AUTOFILL_ENABLED==='true';
+        const queryValid=chartRead?privateChartQuery(url,now()):historyRead?hasValidHistoryQuery(url,now()):hasValidMarketQuery(url);
+        if(origin!==PERSONAL_ORIGIN||(!privateRead&&!publicRead&&!historyRead)||!queryValid)throw new FeedError('ORIGIN_DENIED',403);
         const allowedHeaders=privateRead?['authorization']:[];
         if(request.headers.get('Access-Control-Request-Method')!=='GET'||(request.headers.get('Access-Control-Request-Headers')??'').split(',').some(x=>x.trim()&&!allowedHeaders.includes(x.trim().toLowerCase())))throw new FeedError('PREFLIGHT_DENIED',403);
         headers.set('Access-Control-Allow-Methods','GET');if(privateRead)headers.set('Access-Control-Allow-Headers','Authorization');headers.set('Access-Control-Max-Age','300');return reply(null,204);
@@ -786,10 +859,16 @@ function createPersonalHandler({now=Date.now,cryptoImpl=globalThis.crypto}={}){
         const saved=await env.PERSONAL_FEEDS.getByName(query.market).getHistory(query.date);
         return reply({date:query.date,market:query.market,cutoff:query.cutoff,...verifiedFirstBreach(saved?.packet,query)});
       }
-      if(url.pathname==='/api/snapshots'&&request.method==='GET'){
-        if(!hasValidMarketQuery(url))throw new FeedError('INVALID_QUERY');
+      if((url.pathname==='/api/snapshots'||url.pathname==='/api/candles')&&request.method==='GET'){
+        const chartRead=url.pathname==='/api/candles';
+        const query=chartRead?privateChartQuery(url,now()):hasValidMarketQuery(url);
+        if(!query)throw new FeedError('INVALID_QUERY');
         const bearer=/^Bearer ([A-Za-z0-9_-]{32,256})$/.exec(request.headers.get('Authorization')??'');
         if(!await authenticateToken(bearer?.[1],env.READ_TOKEN_HASH,cryptoImpl))throw new FeedError('UNAUTHORIZED',401);
+        if(chartRead){
+          const entry=await env.PERSONAL_FEEDS.getByName(query.market).getHistory(query.date);
+          return reply(privateChartWindow(entry?.packet,query));
+        }
         return reply(await readSnapshot(url.searchParams.get('market'),env,now()));
       }
       throw new FeedError('NOT_FOUND',404);
