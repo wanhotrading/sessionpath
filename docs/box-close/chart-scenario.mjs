@@ -71,3 +71,57 @@ export function chartPoints(context) {
   }
   return points;
 }
+
+// Only verified live closes enter this per-market tab cache. Replays and decision opens bypass it.
+export function rememberChartCloses(market,getStorage=()=>sessionStorage) {
+  const key='sessionpath-chart-closes-v1-'+market;
+  let identity='', closes=new Map();
+  const valid=pair=>Array.isArray(pair) && pair.length===2 && Number.isInteger(pair[0]) && pair[0]%5===0 &&
+    pair[0]>180 && pair[0]<=960 && Number.isFinite(pair[1]) && pair[1]>0;
+  return context=>{
+    const points=chartPoints(context);
+    if(context.replay)return points;
+    const scope=context.date+'|'+context.record.contract;
+    if(scope!==identity){
+      identity=scope;closes=new Map();
+      try {
+        const stored=JSON.parse(getStorage().getItem(key));
+        if(stored?.scope===scope && Array.isArray(stored.points) && stored.points.length<=156 && stored.points.every(valid))closes=new Map(stored.points);
+      } catch { /* A tab with storage disabled can still collect closes in memory. */ }
+    }
+    let changed=false;
+    for (const pair of points.slice(1)) {
+      if(!valid(pair) || closes.get(pair[0])===pair[1])continue;
+      closes.set(pair[0],pair[1]);changed=true;
+    }
+    if(changed) {
+      try {getStorage().setItem(key,JSON.stringify({scope,points:[...closes]}));} catch { /* Storage is optional. */ }
+    }
+    const end=Math.min(context.asOfMinute,context.window.endMinute);
+    return [points[0],...[...closes].filter(([t])=>t>context.window.minute && t<=end).sort((a,b)=>a[0]-b[0])];
+  };
+}
+
+export function chartRanges({window,record,asOfMinute,barAt},points,observations) {
+  const closes=new Map(points);
+  let low=record.snapshot.range_low, high=record.snapshot.range_high;
+  const ranges=[];
+  for(let t=window.minute;t<=window.endMinute;t+=5) {
+    if(t<=asOfMinute) {
+      const close=closes.get(t);
+      if(Number.isFinite(close)){low=Math.min(low,close);high=Math.max(high,close);}
+      const bar=t>window.minute?barAt?.(t):null;
+      const verified=observations.get(t);
+      for(const range of [bar,verified]) {
+        if(!Number.isFinite(range?.low) || !Number.isFinite(range.high) || range.low>range.high)continue;
+        low=Math.min(low,range.low); high=Math.max(high,range.high);
+      }
+    }
+    ranges.push({low,high});
+  }
+  return ranges;
+}
+
+export function minimumPrinted(range,price,avr,previous) {
+  return Math.max(previous,(Math.max(range.high,price)-Math.min(range.low,price))/avr);
+}

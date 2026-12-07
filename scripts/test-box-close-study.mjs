@@ -3,7 +3,35 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {boxEndOutlook,earlierRows,firstKind,fixedClockReference,knownFinish,observationSide,studyMethod} from '../docs/box-close/model.mjs';
 import {firstTouchOdds,landmarkCurve,verifiedLandmark} from '../docs/box-close/landmarks.mjs';
-import {chartPoints,chartScenario,closingCases,bboxScenario} from '../docs/box-close/chart-scenario.mjs';
+import {chartPoints,chartRanges,chartScenario,closingCases,bboxScenario,minimumPrinted,rememberChartCloses} from '../docs/box-close/chart-scenario.mjs';
+
+test('verified chart closes survive instrument switches and reloads, isolated by market, contract, date and replay',()=>{
+  const values=new Map(), storage=()=>({getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)});
+  const ctx={date:'2026-12-07',window:{minute:300,endMinute:510},record:{contract:'CL1!',snapshot:{reference_price:100}},
+    asOfMinute:320,clockClose:t=>({305:101,315:99,320:102})[t]};
+  const collect=rememberChartCloses('CL',storage);
+  const first=collect(ctx);assert.deepEqual(first,[[300,100],[305,101],[315,99],[320,102]]);
+  const fresh=rememberChartCloses('CL',storage), empty={...ctx,clockClose:()=>null};
+  assert.deepEqual(fresh(empty),first);
+  assert.deepEqual(fresh({...empty,asOfMinute:310}),first.slice(0,2));
+  assert.deepEqual(fresh({...empty,replay:true}),[[300,100]]);
+  assert.deepEqual(fresh({...empty,date:'2026-12-08'}),[[300,100]]);
+  assert.deepEqual(fresh({...empty,record:{...ctx.record,contract:'CLZ2026'}}),[[300,100]]);
+  assert.deepEqual(rememberChartCloses('ES',storage)(empty),[[300,100]]);
+  assert.deepEqual(rememberChartCloses('CL',()=>{throw Error('Disabled');})(ctx),first);
+});
+
+test('a projected drop preserves the verified earlier high, and an earlier cursor cannot see a later extreme',()=>{
+  const ctx={window:{minute:300,endMinute:330},record:{snapshot:{range_low:95,range_high:105}},asOfMinute:320,
+    barAt:t=>t===305?{low:97,high:106}:t===325?{low:70,high:140}:null};
+  const confirmed=new Map([[315,{low:94,high:110}],[325,{low:60,high:150}]]);
+  const p=chartRanges(ctx,[[300,100],[310,108]],confirmed);
+  assert.deepEqual(p[1],{low:95,high:106});
+  assert.deepEqual(p[2],{low:95,high:108});
+  assert.deepEqual(p[6],{low:94,high:110});
+  assert.equal(minimumPrinted(p[6],90,20,.8),1);
+  assert.equal(minimumPrinted(p[6],101,20,.9),.9);
+});
 
 test('price-chart replay counts confirmed returns and repeat breaks using only candles through the cursor',()=>{
   const start=300;

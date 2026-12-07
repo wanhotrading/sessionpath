@@ -327,6 +327,28 @@ async function checkNextWindowPreview(page, market) {
   await preview.waitFor({state:'hidden'});
   assert.equal(await toNY.getAttribute('aria-pressed'),'false');
   assert.ok(await late.getByRole('button',{name:'Copy forecast code'}).isEnabled());
+    const chart=page.locator('#sessionpath-price-chart');
+    const snap=snapshots[1], tick={CL:.01,NQ:.25,ES:.25,GC:.1}[market];
+    const move=Math.ceil((snap.range_high+snap.avr-snap.reference_price)/tick);
+    const high=Number((snap.reference_price+move*tick).toFixed(4));
+    const proposed=Number((Math.floor((snap.range_low-.25*snap.avr)/tick)*tick).toFixed(4));
+    await page.clock.setFixedTime(new Date(date+'T11:41:00Z'));
+    await emit(date+'T11:40:00.000Z',1,move);
+    await chart.getByText(/Last confirmed close 06:40 NY/).waitFor();
+    await chart.locator('summary').click();
+    await chart.locator('[data-time]').selectOption('420');
+    await chart.locator('input[data-price]').fill(String(proposed));
+    await chart.locator('input[data-price]').press('Tab');
+    await chart.locator('[data-printed]').fill('1');
+    await chart.locator('[data-printed]').press('Tab');
+    const minimum=(100*(high-proposed)/snap.avr).toFixed(1)+'%';
+    const rangeReading=await chart.locator('[data-expansion]').innerText();
+    assert.ok(rangeReading.includes('at least '+minimum+' AVR'),market+' expects '+minimum+' from '+high+' to '+proposed+' · '+rangeReading+' · '+await chart.locator('[data-selection]').innerText());
+    await chart.locator('[data-printed]').fill('');
+    await chart.locator('[data-printed]').press('Tab');
+    await chart.locator('[data-expansion]').filter({hasText:/no further expansion.*add ≥25 pp/}).waitFor();
+    await chart.getByRole('button',{name:'Latest observation'}).click();
+    await chart.locator('summary').click();
   console.log(market+' next-window hold preview and restored verified forecast checked.');
 }
 
