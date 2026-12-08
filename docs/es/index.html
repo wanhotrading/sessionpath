@@ -10,10 +10,6 @@ html[data-loading-cover="error"] body>:not(#sessionpath-loading):not(script):not
 #sessionpath-loading .loading-title{display:grid;white-space:nowrap;margin:0;max-width:95vw;min-height:1.12em;font-family:Arial,Helvetica,sans-serif;font-size:clamp(12.8px,2.72vw,36.8px);font-weight:900;line-height:1.12;letter-spacing:-.055em;color:#f6f6f8;text-shadow:0 1px 0 #aaaab2,0 2px 0 #686871,0 3px 0 #292931,0 5px 8px #15151c;transform:perspective(900px) rotateX(8deg);user-select:none}
 #sessionpath-loading .loading-title::after{content:attr(data-full-title);visibility:hidden;grid-area:1/1}
 #sessionpath-loading #loading-typed{grid-area:1/1;text-align:left}
-#sessionpath-loading{background:#06050a}
-#sessionpath-loading .loading-artwork{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:contain;visibility:hidden;pointer-events:none}
-#sessionpath-loading[data-art-ready] .loading-artwork{visibility:visible}
-#sessionpath-loading[data-art-ready] .loading-brand{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%)}
 #sessionpath-loading .loading-feedback{position:absolute;z-index:1;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:90%;display:grid;justify-items:center;gap:8px}
 #sessionpath-loading .loading-feedback #loading-note{padding:5px 14px;background:#100e16ed;color:#fff;border-radius:8px}
 #sessionpath-loading #loading-note{max-width:340px;margin:0;font:400 15px/1.5 Arial,Helvetica,sans-serif;color:#bdbdc7}
@@ -33,30 +29,15 @@ html.motion-paused #sessionpath-loading,body.motion-paused #sessionpath-loading{
 @media(max-width:600px){.topbar .site-brand-logo{width:174px;height:58px}.topbar .brand small{font-size:10px}}
 </style>
 <link rel="stylesheet" href="research-followup.css?v=20261028"><meta name="sessionpath-source-mode" content="tradingview-only"><meta name="sessionpath-personal-endpoint" content="https://sessionpath-personal.jjj-jason2345.workers.dev"><link rel="stylesheet" href="../tradingview-live.css?v=bbox-history-20261116"><script type="module" src="./tradingview-live.mjs?v=study-return-20261120"></script><link rel="stylesheet" href="../assistant-chat.css?v=visual-tags-20261108b"><script type="module" src="./assistant-chat-entry.mjs?v=replay-return-20261207"></script><link rel="stylesheet" href="../session-board.css?v=candles-20261207"><link rel="stylesheet" href="../bbox-timing/live-panel.css?v=study-return-20261120"><link rel="stylesheet" href="../bbox-timing/interactive-curve.css?v=conditional-20261119"><link rel="stylesheet" href="../news-desk.css?v=unread-carousel-1"><link rel="stylesheet" href="../news-ticker.css?v=headline-markets-20261124"><script type="module" src="../news-desk.mjs?v=financialjuice-source-20261205"></script><link rel="stylesheet" href="../sessionpath-brand.css?v=quick-archive-20261119"><link rel="stylesheet" href="../quick-comparison.css?v=avr-comparison-20261204"><link rel="stylesheet" href="../panel-geometry.css?v=concentric-2"><link rel="stylesheet" href="../session-path-glass.css?v=live-optics-8"><script type="module" src="../session-path-glass.mjs?v=live-optics-8"></script></head>
-<body><section id="sessionpath-loading" data-entry-market="ES" aria-label="Loading SessionPath" aria-busy="true"><img class="loading-artwork" data-folder="../assets/transitions/" alt="" width="1672" height="941" fetchpriority="high"><audio id="loading-chime" src="../assets/audio/gba-startup.mp3" preload="auto" hidden></audio><div class="loading-brand"><h1 id="loading-title" class="loading-title" aria-label="SessionPath center" data-full-title="SessionPath center"><span id="loading-typed" aria-hidden="true"></span></h1></div><div class="loading-feedback"><p id="loading-note" role="status" hidden></p><button id="loading-retry" type="button" hidden>Retry loading</button></div></section><script id="loading-cover-controller">// Inlined immediately after the cover in index.html, before module loading starts.
+<body><section id="sessionpath-loading" data-entry-market="ES" aria-label="Loading SessionPath" aria-busy="true"><audio id="loading-chime" src="../assets/audio/gba-startup.mp3" preload="auto" hidden></audio><div class="loading-brand"><h1 id="loading-title" class="loading-title" aria-label="SessionPath center" data-full-title="SessionPath center"><span id="loading-typed" aria-hidden="true"></span></h1></div><div class="loading-feedback"><p id="loading-note" role="status" hidden></p><button id="loading-retry" type="button" hidden>Retry loading</button></div></section><script id="loading-cover-controller">// Inlined immediately after the cover in index.html, before module loading starts.
 (()=>{
  const root=document.documentElement,cover=document.getElementById('sessionpath-loading');
  const note=document.getElementById('loading-note'),retry=document.getElementById('loading-retry');
  const title=document.getElementById('loading-title'),typed=document.getElementById('loading-typed');
  const transferKey='sessionpath-loading-transition';
  const markets={CL:{name:'Crude oil'},NQ:{name:'Nasdaq 100'},ES:{name:'S&P 500'},GC:{name:'Gold'}};
- const art=cover.querySelector('.loading-artwork');
  const requestedMarket=new URL(location.href).searchParams.get('instrument');
  const entryMarket=cover.dataset.entryMarket||(Object.hasOwn(markets,requestedMarket)?requestedMarket:null);
- function syncArtwork(){
-  cover.toggleAttribute('data-art-ready',art.complete&&art.naturalWidth>0&&art.currentSrc===art.src);
- }
- art.addEventListener('load',syncArtwork);
- art.addEventListener('error',syncArtwork);
- function setArtwork(market){
-  const file=(market||'center').toLowerCase()+'-v1.webp';
-  const source=art.dataset.folder+file;
-  if(art.getAttribute('src')!==source){
-   cover.removeAttribute('data-art-ready');
-   art.src=source;
-  }
-  syncArtwork();
- }
  const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches||root.classList.contains('motion-paused')||document.body.classList.contains('motion-paused');
  const typingDuration = 815;
  const fadeOutDuration = 550;
@@ -137,7 +118,6 @@ html.motion-paused #sessionpath-loading,body.motion-paused #sessionpath-loading{
 
  function present(market, elapsed = 0, sound = false) {
   clearTimeout(typeTimer);
-  setArtwork(market);
   const info = markets[market];
   const text = info?.name || 'SessionPath center';
   title.setAttribute('aria-label', text);
@@ -177,8 +157,6 @@ html.motion-paused #sessionpath-loading,body.motion-paused #sessionpath-loading{
   began=performance.now()-elapsed;
   cover.hidden=false;
   cover.style.removeProperty('opacity');
-  if(market)cover.dataset.marketSwitch='true';
-  else delete cover.dataset.marketSwitch;
   const fadeIn=sound&&!reduced();
   root.dataset.loadingCover=sound?(fadeIn?'switch-enter':'switch-hold'):'loading';
   cover.setAttribute('aria-busy','true');

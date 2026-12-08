@@ -524,48 +524,50 @@ async function checkBoxEnd(page,market) {
   console.log(market+' remaining expansion, verified cutoff, keyboard inspection and mobile sizing verified.');
   console.log(market+' window-open odds, automatic first breach, 20-minute return and mobile timing detail verified.');
 }
-async function checkCoverArt(page, name) {
-  await page.waitForFunction(file => {
-    const cover = document.getElementById('sessionpath-loading');
-    const img = cover?.querySelector('.loading-artwork');
-    return cover?.hasAttribute('data-art-ready') && img?.currentSrc.endsWith('/'+file)
-      && img.complete && img.naturalWidth === 1672 && img.naturalHeight === 941;
-  }, name+'-v1.webp');
-}
-async function checkTransitionArtwork(browser) {
+async function checkTypingTransition(browser) {
   const context = await browser.newContext({viewport:{width:390,height:844}});
+  const artRequests = [];
+  context.on('request', request => {
+    if (new URL(request.url()).pathname.includes('/assets/transitions/')) artRequests.push(request.url());
+  });
   try {
     const page = await context.newPage();
     await context.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin
       ? route.continue() : route.abort());
-    // Keep the first cover visible while checking portrait framing on a cold entry.
+    // Record actual rendered prefixes even when the browser finishes typing before the test resumes.
+    await page.addInitScript(() => {
+      window.typedPrefixes = [];
+      new MutationObserver(() => {
+        const text = document.getElementById('loading-typed');
+        if (text?.textContent && text.checkVisibility()) window.typedPrefixes.push(text.textContent);
+      }).observe(document, {subtree:true, childList:true, characterData:true});
+    });
     let resume;
     const gate = new Promise(resolve => { resume = resolve; });
     const holdStartup = async route => { await gate; await route.continue(); };
     await page.route('**/app-v5.js*', holdStartup);
     await page.goto(base, {waitUntil:'commit'});
     try {
-      await checkCoverArt(page,'center');
-      const art = page.locator('.loading-artwork');
-      assert.ok(await art.isVisible());
-      assert.equal(await art.evaluate(img => getComputedStyle(img).objectFit),'contain');
+      const title = page.locator('#loading-typed');
+      await page.waitForFunction(() => document.getElementById('loading-typed')?.textContent === 'SessionPath center');
+      assert.ok(await title.isVisible());
+      const brandBounds = await page.locator('.loading-brand').boundingBox();
+      assert.ok(brandBounds.width > 1 && brandBounds.height > 1);
+      assert.equal(await page.locator('#sessionpath-loading img').count(),0);
+      assert.ok(await page.evaluate(() => window.typedPrefixes.some(text => text !== 'SessionPath center' && 'SessionPath center'.startsWith(text))));
     } finally { resume(); }
     await page.locator('#sessionpath-loading').waitFor({state:'hidden',timeout:90000});
     await page.unroute('**/app-v5.js*',holdStartup);
     await page.getByRole('combobox',{name:'Market',exact:true}).selectOption('ES');
-    await checkCoverArt(page,'es');
+    await page.waitForFunction(() => document.getElementById('loading-title')?.dataset.fullTitle === 'S&P 500');
     await page.waitForURL(url => url.pathname.endsWith('/es/') && url.searchParams.get('instrument')==='ES');
-    await checkCoverArt(page,'es');
     await page.locator('#sessionpath-loading').waitFor({state:'hidden',timeout:90000});
-    // A failed illustration must leave a readable title and a working dashboard.
+    assert.equal(await page.locator('#loading-typed').textContent(),'S&P 500');
     await page.emulateMedia({reducedMotion:'reduce'});
-    await page.route('**/nq-v1.webp',route=>route.abort());
-    const failed = page.waitForEvent('requestfailed',{predicate:r=>r.url().endsWith('/nq-v1.webp')});
     await page.goto(base+'?instrument=NQ',{waitUntil:'domcontentloaded'});
-    await failed;
-    assert.equal(await page.locator('#loading-title').getAttribute('aria-label'),'Nasdaq 100');
-    assert.equal(await page.locator('#sessionpath-loading').getAttribute('data-art-ready'),null);
+    assert.equal(await page.locator('#loading-typed').textContent(),'Nasdaq 100');
     await page.locator('#sessionpath-loading').waitFor({state:'hidden',timeout:90000});
+    assert.deepEqual(artRequests,[]);
   } finally {await context.close();}
 }
 async function checkDiscordMacro(page, market) {
@@ -679,7 +681,9 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
     await context.addInitScript(() => sessionStorage.setItem('sessionpath-discord-read-key-v1', 'fictional-browser-test-key-for-sessionpath'));
     await page.route('http://127.0.0.1:4186/v1/financialjuice/events', mockDiscordMacro);
     await page.goto(base+path+'?instrument='+market,{waitUntil:'domcontentloaded'});
-    await checkCoverArt(page,market.toLowerCase());
+    const titles = {CL:'Crude oil',NQ:'Nasdaq 100',ES:'S&P 500',GC:'Gold'};
+    assert.equal(await page.locator('#loading-title').getAttribute('aria-label'),titles[market]);
+    assert.equal(await page.locator('#sessionpath-loading img').count(),0);
     const card=page.locator('#window-0500');
     const copy=card.getByRole('button',{name:'Copy forecast code'});
     await card.locator('.session-board-source').filter({hasText:/TradingView.*1!.*05:00 NY.*2026-11-27/}).waitFor({timeout:90000});
@@ -744,7 +748,7 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
    server=spawn(process.env.PYTHON||'python3',['-m','http.server','18763','--bind','127.0.0.1','--directory',dir],{stdio:'ignore'});
    for(let i=0;i<50;i++){try{if((await fetch(base,{method:'HEAD'})).ok)break;}catch{} await new Promise(resolve=>setTimeout(resolve,100));}
    browser=await chromium.launch({channel:'chrome',headless:true});
-   await checkTransitionArtwork(browser);
+   await checkTypingTransition(browser);
    for(const sample of cases)await checkMarket(browser,sample);
  }finally{await browser?.close();server?.kill();await rm(dir,{recursive:true,force:true});}
 })().catch(error=>{console.error(error);process.exitCode=1;});
