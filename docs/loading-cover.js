@@ -5,23 +5,8 @@
  const title=document.getElementById('loading-title'),typed=document.getElementById('loading-typed');
  const transferKey='sessionpath-loading-transition';
  const markets={CL:{name:'Crude oil'},NQ:{name:'Nasdaq 100'},ES:{name:'S&P 500'},GC:{name:'Gold'}};
- const art=cover.querySelector('.loading-artwork');
  const requestedMarket=new URL(location.href).searchParams.get('instrument');
  const entryMarket=cover.dataset.entryMarket||(Object.hasOwn(markets,requestedMarket)?requestedMarket:null);
- function syncArtwork(){
-  cover.toggleAttribute('data-art-ready',art.complete&&art.naturalWidth>0&&art.currentSrc===art.src);
- }
- art.addEventListener('load',syncArtwork);
- art.addEventListener('error',syncArtwork);
- function setArtwork(market){
-  const file=(market||'center').toLowerCase()+'-v1.webp';
-  const source=art.dataset.folder+file;
-  if(art.getAttribute('src')!==source){
-   cover.removeAttribute('data-art-ready');
-   art.src=source;
-  }
-  syncArtwork();
- }
  const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches||root.classList.contains('motion-paused')||document.body.classList.contains('motion-paused');
  const typingDuration = 815;
  const fadeOutDuration = 550;
@@ -102,7 +87,6 @@
 
  function present(market, elapsed = 0, sound = false) {
   clearTimeout(typeTimer);
-  setArtwork(market);
   const info = markets[market];
   const text = info?.name || 'SessionPath center';
   title.setAttribute('aria-label', text);
@@ -142,8 +126,6 @@
   began=performance.now()-elapsed;
   cover.hidden=false;
   cover.style.removeProperty('opacity');
-  if(market)cover.dataset.marketSwitch='true';
-  else delete cover.dataset.marketSwitch;
   const fadeIn=sound&&!reduced();
   root.dataset.loadingCover=sound?(fadeIn?'switch-enter':'switch-hold'):'loading';
   cover.setAttribute('aria-busy','true');
