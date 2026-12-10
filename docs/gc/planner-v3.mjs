@@ -1,4 +1,5 @@
-import {quantile,mean,deriveRows,selectMatches,clockLabel,wilson} from './window-engine.mjs';
+import { earlierForecastRows, forecastArchiveState } from '../forecast-archive.mjs';
+import {quantile,mean,deriveRows,selectMatches,clockLabel,wilson} from './window-engine.mjs?v=forecast-archive-20261210';
 
 export const sessions=[
  {id:'NTA',name:'NTA · NY to Asia',time:'Prior NY 16:00–19:29*',end:-270},
@@ -41,7 +42,15 @@ export function sessionProbabilities(days,chosen={},year=''){
 }
 export function boxEstimate(days,timeline,query,endMinute,preparedRows=null){
  if(endMinute<=query.minute)return null;
- const selection=selectMatches(days,preparedRows??deriveRows(days,timeline,query.minute,endMinute),query);
+ const archive=forecastArchiveState();
+ if(archive.status!=='ready')return null;
+ const rows=preparedRows??deriveRows(days,timeline,query.minute,endMinute);
+ // Supplemental records have cutoff features, outcomes and no tag or earlier-checkpoint timeline.
+ const earlier=query.beforeDate&&!(query.tags?.length||query.observations?.length)
+  ? earlierForecastRows(query.minute,endMinute) : [];
+ const selection=earlier.length
+  ? selectMatches([...days,...earlier.map(item=>item.day)], [...rows,...earlier.map(item=>item.row)], query)
+  : selectMatches(days,rows,query);
  const matches=selection.matches;if(!matches.length)return null;
  const up=mean(matches.map(m=>m.row.nextHighAvr)),down=mean(matches.map(m=>-m.row.nextLowAvr));
  const inside=matches.filter(m=>m.row.nextHighAvr<=up+1e-9&&-m.row.nextLowAvr<=down+1e-9).length;

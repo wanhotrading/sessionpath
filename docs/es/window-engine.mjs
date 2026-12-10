@@ -128,7 +128,7 @@ const providedFields = q => fields.filter(([key]) => Number.isFinite(q[key]));
 function conditionMatches(day, row, condition) {
   if (!hasTags(day, condition.tags || [], condition.tagMode || 'all', condition.minute)) return false;
   if (condition.location && bucket(row.bboxPosition) !== condition.location) return false;
-  if (condition.behavior && (!row.observedPath || pathClass(row.observedPath) !== condition.behavior)) return false;
+  if (condition.behavior && ((row.behavior ?? (row.observedPath ? pathClass(row.observedPath) : null)) !== condition.behavior)) return false;
   return true;
 }
 export function selectMatches(days, rows, query) {

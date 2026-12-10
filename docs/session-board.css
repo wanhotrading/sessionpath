@@ -565,3 +565,9 @@ body.session-board-active[data-device-view="mobile"] .sp-assistant { bottom: cal
 .remaining-expansion-times span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .remaining-expansion-times span:first-child { transform: none; }
 .remaining-expansion-times span:last-child { transform: translateX(-100%); }
+
+.session-board-volatility,.session-board-archive-note{color:inherit;opacity:.86;font-size:.73rem}
+.session-board-archive-note{flex-basis:100%}
+#forecast-archive-start{min-width:0}
+
+.session-board-archive-row{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
