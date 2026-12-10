@@ -1,7 +1,7 @@
 import {loadDashboardResearch} from '../dashboard-data.mjs?v=fast-switch-1';
 import {createSessionPathMemory,SESSION_PATH_CLOSE} from '../session-path-memory.mjs?v=20261124';
 import {applyChartPathOutcomes,compactPathCards} from '../session-path-summary.mjs?v=apply-chart-paths-20261124';
-import {mountSessionBoard,snapshotFields} from '../session-board.mjs?v=candles-20261207';
+import {mountSessionBoard,snapshotFields} from '../session-board.mjs?v=forecast-archive-20261210';
 import {mountMarketEmblem} from './market-emblem.mjs';
 import {mountAssistantForecastAdapter,expansionResult,archivedForecastRecord,loadHistoricalForecast,historicalFeedRecord,ASSISTANT_HISTORY_URL} from '../assistant-forecast-adapter.mjs?v=replay-return-20261207';
 import {mainInputPlan,nyInputPlan,sessionPositions,nyClock} from '../tradingview-live-core.mjs?v=checkpoint-open-20261113';
@@ -18,10 +18,10 @@ import {mountScreenshotReview} from './screenshot-review.mjs?v=chart-archive-202
 import {renderOutlook,renderComparison,mountDictionary,mountValidation} from './dashboard-v7.mjs';
 import {setupWorkspace} from './workspace-v7.mjs?v=ny-extensions-20261127';
 import {mountReplayTools} from './replay-tools.mjs';
-import {mountNYReference,fillNYPositionHelper,estimateNYPreview} from './ny-reference-v5.mjs?v=next-window-20261204';
+import {mountNYReference,fillNYPositionHelper,estimateNYPreview} from './ny-reference-v5.mjs?v=forecast-archive-20261210';
 import {observedUD,makeForecastCode,parseForecastCode,makeChartPine} from './indicator-v5.mjs?v=ny-timing-20261102';
-import {sessions,shapes,shapeName,enrichResearch,sessionProbabilities,boxEstimate,makePine,nyTimestamp} from './planner-v3.mjs';
-import {clockMinute,clockLabel,bucket,hasTags,deriveRows,selectMatches,summarize,rangeContext,pathClass,quantile} from './window-engine.mjs';
+import {sessions,shapes,shapeName,enrichResearch,sessionProbabilities,boxEstimate,makePine,nyTimestamp} from './planner-v3.mjs?v=forecast-archive-20261210';
+import {clockMinute,clockLabel,bucket,hasTags,deriveRows,selectMatches,summarize,rangeContext,pathClass,quantile} from './window-engine.mjs?v=forecast-archive-20261210';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>Number.isFinite(v)?v.toFixed(2):'—',pct=v=>Number.isFinite(v)?`${Math.round(v*100)}%`:'—',pt=v=>Number.isFinite(v)?`${v.toFixed(2)} pt`:'Add AVR';
 setupWorkspace({chartReader:false, comparison:false});mountInstrumentSelector();mountMarketEmblem(instrument.id);setupDeviceView({showControl:false});

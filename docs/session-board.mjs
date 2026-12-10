@@ -1,3 +1,4 @@
+import { mountForecastArchive, forecastArchiveState, watchForecastArchive, recentVolatility } from './forecast-archive.mjs';
 import { mountDashboardTiming } from './bbox-timing/dashboard-window.mjs';
 import { mountQuickComparison } from './quick-comparison.mjs?v=avr-comparison-20261204';
 import { mountFeedWatermark } from './board-feed-watermark.mjs?v=news-ticker-20261118';
@@ -57,7 +58,11 @@ function newCard(window) {
   const sourceRow = node('div', 'session-board-source-row');
   const status = node('p', 'session-board-source', 'Awaiting checkpoint');
   status.setAttribute('role', 'status');
+  const regime = node('small', 'session-board-volatility');
+  regime.title = 'Ten completed NY ranges, normalized by checkpoint price and ranked against this market’s earlier history';
   sourceRow.append(status);
+  const archiveRow = node('div', 'session-board-archive-row');
+  archiveRow.append(regime);
   const checks = node('dl', 'session-board-check');
   const price = node('dd', '', '—');
   const avr = node('dd', '', '—');
@@ -86,9 +91,9 @@ function newCard(window) {
   fallback.readOnly = true;
   fallback.setAttribute('aria-label', heading.textContent + ' TradingView code');
   exportRow.append(copy, count, info, fallback);
-  panel.append(windowHeading, sourceRow, containment, context, exportRow);
+  panel.append(windowHeading, sourceRow, archiveRow, containment, context, exportRow);
   panel.hidden = true;
-  return { window, panel, windowTitle, period, sourceRow, status, price, avr, context, copy, count, info, fallback, containment, containmentValue, containmentSample, code: '', key: '' };
+  return { window, panel, windowTitle, period, sourceRow, archiveRow, status, regime, price, avr, context, copy, count, info, fallback, containment, containmentValue, containmentSample, code: '', key: '' };
 }
 
 function showContainment(card, result) {
@@ -122,6 +127,12 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
   label.classList.add('session-board-sample');
   sample.setAttribute('aria-label', 'Overnight sample');
   actions.append(backToday);
+  const archivePicker = mountForecastArchive(market);
+  const archiveLabel = node('label', 'session-board-sample');
+  archiveLabel.append(archivePicker);
+  const cohortNote = node('small', 'session-board-archive-note', 'Archive applies to the box and its code. Supporting studies retain their published samples.');
+  cohortNote.hidden = true;
+
   const grid = node('div', 'session-board-grid');
   const cards = windows.map(newCard);
   for (const [index, card] of cards.entries()) {
@@ -247,7 +258,7 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
     const { snapshot } = record;
     const window = windows[index];
     const settings = preferences(window.minute, date);
-    const key = JSON.stringify([date, record.contract, snapshot, settings]);
+    const key = JSON.stringify([date, record.contract, snapshot, settings, forecastArchiveState()]);
     if (!estimates.has(key)) {
       const q = snapshotFields(snapshot, window, date, settings, mainInputPlan(snapshot));
       if (estimates.size >= 12) estimates.delete(estimates.keys().next().value);
@@ -323,10 +334,13 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
     if (nyCard.panel.hidden || !nyCard.key || !nyCard.record) return;
     const snapshot = nyCard.record.snapshot;
     const verifiedInputs = sameNYInputs(snapshot,nyCard.record.date);
-    nyCard.code = verifiedInputs && !$('ny-copy')?.disabled ? $('ny-code')?.value || '' : '';
+    const archive = forecastArchiveState();
+    nyCard.code = archive.status === 'ready' && verifiedInputs && !$('ny-copy')?.disabled ? $('ny-code')?.value || '' : '';
     nyCard.copy.disabled = !nyCard.code;
     const cohortDisplay = $('ny-results')?.querySelector('.ny-cohort strong');
-    nyCard.count.textContent = verifiedInputs ? cohortDisplay?.textContent || '' : '';
+    const older = nyModel?.box?.dates?.filter(day => day < '2022-01-01').length || 0;
+    nyCard.count.textContent = nyCard.code && cohortDisplay ? cohortDisplay.textContent + (archive.start === '2016' ? ' · ' + older + ' before 2022' : '') : '';
+    if (archive.status !== 'ready') nyCard.info.textContent = archive.status === 'error' ? '2016–2026 archive unavailable' : 'Loading 2016–2026 archive…';
     const q = nyModel?.query;
     const matchesSnapshot = verifiedInputs && cohortDisplay && q?.date === nyCard.record.date && q.minute === 510 && q.endMinute === 960 &&
       [['price', snapshot.reference_price], ['avr', snapshot.avr], ['rangeHigh', snapshot.range_high], ['rangeLow', snapshot.range_low]]
@@ -368,6 +382,8 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
       board.dataset.cutoff = windows[selected].cutoff;
       cards[selected].windowTitle.prepend(marketPicker);
       cards[selected].period.append(label);
+      cards[selected].archiveRow.prepend(archiveLabel);
+      cards[selected].archiveRow.append(cohortNote);
       cards[selected].sourceRow.append(actions);
       cards.forEach((card, index) => {
         card.panel.hidden = index !== selected;
@@ -388,9 +404,12 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
         card.preview.update(visible, visible && Boolean(previewInputs(window, windows[index + 1], record, clock)));
       }
       const settings = preferences(window.minute, forecastDate);
+      const archive = forecastArchiveState();
+      cohortNote.hidden = archive.start === '2022';
+      card.regime.textContent = record ? recentVolatility(record.snapshot, forecastDate) : '';
       const pending = !replay && clock.date === date && clock.minute < window.minute;
       const freshBar = !replay && !record && lastHeartbeat?.date === date && Date.now() - lastHeartbeat.at <= 480_000;
-      const key = JSON.stringify([forecastDate, replay, record, settings, ready, pending, freshBar, Boolean(lookup)]);
+      const key = JSON.stringify([forecastDate, replay, record, settings, archive, ready, pending, freshBar, Boolean(lookup)]);
       const needsNYInputs = index === 2 && record && !sameNYInputs(record.snapshot,forecastDate);
       if (card.key === key && !needsNYInputs) {
         refreshNYCode();
@@ -428,15 +447,17 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
       }).then(() => {
         if (card.key === key) card.context.querySelector('.context-metrics')?.after(card.expansion.root);
       });
-      if (index < 2) {
+      if (archive.status !== 'ready') card.info.textContent = archive.status === 'error' ? '2016–2026 archive unavailable' : 'Loading 2016–2026 archive…';
+      if (index < 2 && archive.status === 'ready') {
         try {
           const result = overnightEstimate(record, index, forecastDate);
           card.code = result.code;
-          if (result.count) card.count.textContent = result.count.toLocaleString() + ' matched cases';
+          const older = result.dates?.filter(day => day < '2022-01-01').length || 0;
+          if (result.count) card.count.textContent = result.count.toLocaleString() + ' matched cases' + (archive.start === '2016' ? ' · ' + older + ' before 2022' : '');
           showContainment(card, result);
         } catch { card.info.textContent = 'Forecast code unavailable'; }
         card.copy.disabled = !card.code;
-      } else if (needsNYInputs || !record.forwarded && (replay || record.saved)) {
+      } else if (index === 2 && (needsNYInputs || !record.forwarded && (replay || record.saved))) {
         const nyKey = JSON.stringify([forecastDate, replay, Boolean(record.saved), s]);
         if (nyKey !== appliedNY || !sameNYInputs(s,forecastDate)) {
           appliedNY = nyKey;
@@ -495,6 +516,7 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
     scheduleUpdate();
   });
   document.addEventListener('change',event=>{if(!priceChart.root.contains(event.target))scheduleUpdate();},true);
+  watchForecastArchive(scheduleUpdate);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleUpdate(); });
   new MutationObserver(scheduleUpdate).observe(document.documentElement, { attributes: true, attributeFilter: ['data-startup'] });
   new MutationObserver(refreshNYCode).observe($('ny-reference'), { subtree: true, childList: true });

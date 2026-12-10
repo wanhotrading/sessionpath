@@ -1,9 +1,10 @@
+import { earlierForecastRows, forecastArchiveState, watchForecastArchive } from './forecast-archive.mjs';
 import {mountNYTimingPanel} from './ny-timing-panel.mjs?v=20261102';
 import {tint,reveal} from './forecast-motion.mjs';
 import {probabilityMarkup as raised} from './probability-finish.mjs';
 import {flashCopyStatus} from './copy-feedback.mjs';
 import {instrument} from './instrument.mjs?v=tables-20261105';
-import {deriveRows,bucket,mean,quantile,wilson,clockLabel} from './window-engine.mjs';
+import {deriveRows,bucket,mean,quantile,wilson,clockLabel} from './window-engine.mjs?v=forecast-archive-20261210';
 import {shapes} from './planner-v3.mjs';
 import {makeForecastCode} from './indicator-v5.mjs?v=ny-timing-20261102';
 import {mountNYContext,readNYPrinted,renderForecastContext,renderNYStrength} from './forecast-context.mjs?v=tools-zero-20261125';
@@ -74,7 +75,7 @@ const positions=[['BELOW','Below'],['Q1','Q1 · 0–25%'],['Q2','Q2 · 25–50%'
 
 export function mountNYReference(days,timeline) {
  const host=$('ny-reference');
- host.innerHTML=`<div class="section-heading"><div><div class="eyebrow">06 / NEW YORK</div><h2>New York outlook</h2></div><span class="pill">2022–2026 archive</span></div>
+ host.innerHTML=`<div class="section-heading"><div><div class="eyebrow">06 / NEW YORK</div><h2>New York outlook</h2></div><span class="pill">Forecast archive</span></div>
  <div class="ny-controls"><label>Position reference<select id="ny-basis"><option value="bbox">Prior NY BBOX · shared reference</option><option value="own">Each session’s own high–low range</option></select></label><label>From 08:30<select id="ny-end"><option value="960">Through 16:00 · full NY day</option><option value="630">Through 10:30 · includes pre-open</option></select></label><label>Research year<select id="ny-year"><option value="">All years</option>${[2022,2023,2024,2025,2026].map(y=>`<option>${y}</option>`).join('')}</select></label></div>
  <details class="session-note"><summary>Position reference</summary><p id="ny-basis-note" class="field-help"></p></details>
  ${`<details class="session-note" id="ny-position-helper"><summary>Exact / Wide position helper</summary><p class="field-help">Enter each session’s final closing position in the selected range above: 0% is its low, 100% its high. Own uses a different high–low range for Asia and London; Prior uses the same prior NY BBOX for both. Prior permits values below 0% or above 100%.</p><div class="ny-controls"><label>Quarter selection<select id="ny-position-mode"><option value="wide">Wide · include a neighbouring quarter within 5 percentage points</option><option value="exact">Exact · one closing quarter</option></select></label><label>Asia closing position · %<input id="ny-position-asia" type="number" step="any" placeholder="29.77"></label><label>London closing position · %<input id="ny-position-london" type="number" step="any" placeholder="55.96"></label></div><div class="button-row"><button type="button" class="quiet" id="ny-position-apply">Apply Exact / Wide</button><span id="ny-position-status" role="status">Auto-fill · 08:30 below fills both positions and applies your selected Exact / Wide method.</span></div><p class="compact-note">Wide expands only today’s selected quarter set near 25%, 50% or 75%. It never broadens the historical labels. Both closes must be known; London finishes at 08:30.</p></details><p id="ny-method" class="compact-note" role="status"></p>`}
@@ -124,10 +125,15 @@ export function mountNYReference(days,timeline) {
  function earlierNYRows(basis,end,date) {
   const key=basis+end;
   if(!cache.has(key))cache.set(key,buildNYRows(days,timeline,end,basis));
-  return cache.get(key).filter(row => row.day.date < date);
+  const older=earlierForecastRows(510,end).flatMap(item=>{
+   const asia=basis==='own'?item.asiaOwn:item.asiaBox;
+   const london=basis==='own'?item.londonOwn:item.londonBox;
+   return Number.isFinite(asia)&&Number.isFinite(london)?[{...item,asia:bucket(asia),london:bucket(london)}]:[];
+  });
+  return [...older,...cache.get(key)].filter(row => row.day.date < date);
  }
  function preview({date, avr}, projected) {
-  if (canonicalPending) return null;
+  if (canonicalPending || forecastArchiveState().status!=='ready') return null;
   const basis=$('ny-basis').value;
   const selection=projectedNYSelection(projected,basis,$('ny-position-mode').value);
   if (!selection) return null;
@@ -158,7 +164,8 @@ export function mountNYReference(days,timeline) {
   const validAvr=Number.isFinite(avr)&&avr>0,validPrice=Number.isFinite(price),scale=validAvr?avr:1,unit=validAvr?'pt':'× AVR';
   $('ny-basis-note').textContent=basis==='bbox'?'Both closing prices are located inside the SAME prior NY high–low BBOX. Q1 is its bottom quarter; Q4 its top quarter. Below/Above means outside that BBOX. This is not an AVR quartile.':'Asia’s close is ranked inside Asia’s own 19:30–02:00 high–low range; London’s close inside London’s own 03:00–08:30 range. Q1 is the bottom quarter, Q4 the top quarter. These are different ranges, not the overnight or AVR range.';
   for(const input of host.querySelectorAll('[data-ny-session]')){input.disabled=basis==='own'&&['ABOVE','BELOW'].includes(input.value);input.closest('label').classList.toggle('subtle',input.disabled);}
-  const researchMethod=canonicalReady?nyResearchMethod({basis,mode:$('ny-position-mode').value,appliedPosition,filters,endMinute:end}):'Custom';
+  const archiveState=forecastArchiveState();
+  const researchMethod=canonicalReady&&archiveState.start==='2022'?nyResearchMethod({basis,mode:$('ny-position-mode').value,appliedPosition,filters,endMinute:end}):'Custom';
   $('ny-method').textContent=canonicalPending?'Loading the verified CL NY research reference…':canonicalError?'NY research reference unavailable. The box can export as Custom; named extension percentages are disabled.':researchMethod!=='Custom'?'NY method: '+researchMethod+' · linked automatically. Orange percentages pool earlier forecasts using this method.':'NY method: custom / unfiltered. The box still exports; named extension probabilities require Apply Exact / Wide, all years, no shape filters and the 16:00 endpoint.';
   $('ny-code').value='';$('ny-copy').disabled=true;$('ny-code-status').textContent='';
   if(!s.n){$('ny-results').innerHTML='<div class="notice">No complete historical cases match these conditions. Clear a position or shape to broaden the sample.</div>';timingPanel.update({code:'',method:researchMethod,date:$('ny-date').value});return;}
@@ -167,11 +174,11 @@ export function mountNYReference(days,timeline) {
   $('ny-results').innerHTML=`<p class="ny-cohort"><strong>${s.n.toLocaleString()} matched days</strong> / ${baseline.n.toLocaleString()} eligible in selected years · ${esc(conditions)}</p>${s.n<50?'<div class="notice">Fewer than 50 cases: this slice is thin. Compare the yearly counts and uncertainty intervals before treating its ranking as stable.</div>':''}${rawAvr!==''&&!validAvr?'<div class="notice">Enter a positive AVR to convert the movement into points.</div>':''}
    <div class="movement-grid"><article class="metric"><div class="metric-title">Average upside · 08:30–${clockLabel(end)}</div><div class="metric-value mint">+${fmt(s.up*scale)} <small>${unit}</small></div><div class="metric-sub">Median +${fmt(s.upMedian*scale)} ${unit}<br>${validAvr&&validPrice?`Upper level <b>${fmt(price+s.up*avr)}</b>`:'Add price and AVR to show a price level.'}</div></article><article class="metric"><div class="metric-title">Average downside · 08:30–${clockLabel(end)}</div><div class="metric-value red">−${fmt(s.down*scale)} <small>${unit}</small></div><div class="metric-sub">Median −${fmt(s.downMedian*scale)} ${unit}<br>${validAvr&&validPrice?`Lower level <b>${fmt(price-s.down*avr)}</b>`:'Distances from the 08:30 price.'}</div></article><article class="metric"><div class="metric-title">Stayed within the mean U/D box</div><div class="metric-value">${raised(pc(s.coverage))}</div><div class="metric-sub">${s.inside} / ${s.n} whole paths<br>Upper touch ${raised(pc(s.touchUp))} · lower touch ${raised(pc(s.touchDown))}</div></article></div>
    <details class="session-note"><summary>NY shapes and overnight boundary breaks</summary><div class="ny-chart-grid"><article class="session-card"><h3>NY shapes · 09:30–16:00</h3><p class="field-help">Colored bars: your cohort. Thin markers: the same-year baseline. Hover a row for its 95% interval.</p>${s.bins.map((b,i)=>`<div class="probability-row" title="${esc(b.label)}: ${b.k}/${s.n}. 95% Wilson interval ${b.ci.map(pc).join('–')}. Baseline ${pc(baseline.bins[i].p)}."><div><span>${esc(b.label)}</span><b>${pc(b.p)}</b></div><div class="probability-track"><span style="width:${100*b.p}%"></span><i style="left:${100*(baseline.bins[i].p||0)}%"></i></div><small>${b.k} / ${s.n} · baseline ${pc(baseline.bins[i].p)}</small></div>`).join('')}</article><article class="session-card"><h3>Breaks of the 08:30 overnight range</h3><p class="field-help">19:30–08:30 boundaries, then strict breaches during 08:30–${clockLabel(end)}. These two events can both occur.</p>${stat('Above the 08:30 high',s.highBreak)}${stat('Below the 08:30 low',s.lowBreak)}<p class="field-help">An average excursion is not a range ceiling. Containment and touch frequencies are measured on the same sample used to fit the box; they are not an independently validated probability or trade win rate.</p><p class="field-help">Mean distances are calculated as each day’s movement ÷ its own frozen AVR, then multiplied by your entered AVR. No directional trade or path order is implied by the two averages.</p></article></div>
-   </details><details class="session-note"><summary>Annual stability and matching dates</summary><div class="table-wrap"><table><thead><tr><th>Year</th><th>n</th><th>Mean U · × AVR</th><th>Mean D · × AVR</th></tr></thead><tbody>${[2022,2023,2024,2025,2026].map(year=>{const y=nySummary(s.cohort,{year});return `<tr><td>${year}${year===2026?' (partial)':''}</td><td>${y.n}</td><td>${fmt(y.up)}</td><td>${fmt(y.down)}</td></tr>`;}).join('')}</tbody></table></div><p class="field-help">Eligible cases require complete overnight, Asia, London and NY observations. This may exclude more days than the main window estimate. All 2022–2026 data are discovery history, not an untouched forward test. Intervals describe sampling uncertainty and do not correct for searching many filters or serial dependence.</p><p class="ny-dates">${s.cohort.map(r=>esc(r.day.date)).join(' · ')}</p></details>`;
+   </details><details class="session-note"><summary>Annual stability and matching dates</summary><div class="table-wrap"><table><thead><tr><th>Year</th><th>n</th><th>Mean U · × AVR</th><th>Mean D · × AVR</th></tr></thead><tbody>${Array.from({length:2027-Number(archiveState.start)},(_,i)=>Number(archiveState.start)+i).map(year=>{const y=nySummary(s.cohort,{year});return `<tr><td>${year}${year===2026?' (partial)':''}</td><td>${y.n}</td><td>${fmt(y.up)}</td><td>${fmt(y.down)}</td></tr>`;}).join('')}</tbody></table></div><p class="field-help">Eligible cases require complete overnight, Asia, London and NY observations. This may exclude more days than the main window estimate. The selected data are discovery history, not an untouched forward test. Intervals describe sampling uncertainty and do not correct for searching many filters or serial dependence.</p><p class="ny-dates">${s.cohort.map(r=>esc(r.day.date)).join(' · ')}</p></details>`;
 
   ['up','down','coverage'].forEach((key,i)=>tint($('ny-results').querySelectorAll('.metric-value')[i],s[key],baseline[key],'Earlier NY history; U/D × AVR, containment 0–1'));
   if(!(validAvr&&Number.isFinite(readNYPrinted())&&end===960))reveal($('ny-results'),$('ny-results').querySelectorAll('.movement-grid>.metric'),250);
-  if(!canonicalPending&&validAvr&&validPrice&&/^\d{4}-\d{2}-\d{2}$/.test($('ny-date').value)) {
+  if(archiveState.status==='ready'&&(!canonicalPending||archiveState.start==='2016')&&validAvr&&validPrice&&/^\d{4}-\d{2}-\d{2}$/.test($('ny-date').value)) {
    try{$('ny-code').value=makeForecastCode({...s,upPoints:s.up*avr,downPoints:s.down*avr,extensionUpPoints:s.extensionUp*avr,extensionDownPoints:s.extensionDown*avr,upMaxPoints:Math.max(...s.cohort.map(r=>r.row.nextHighAvr))*avr,downMaxPoints:Math.max(...s.cohort.map(r=>-r.row.nextLowAvr))*avr,upMedianPoints:s.upMedian*avr,downMedianPoints:s.downMedian*avr,endMinute:end},{date:$('ny-date').value,minute:510,price,avr,nyResearchMethod:researchMethod,rangeHigh:$('ny-range-high').value===''?null:Number($('ny-range-high').value),rangeLow:$('ny-range-low').value===''?null:Number($('ny-range-low').value)});$('ny-copy').disabled=false;}catch(e){$('ny-code-status').textContent=e.message;}
   }
   timingPanel.update({code:$('ny-code').value,method:researchMethod,date:$('ny-date').value});
@@ -183,6 +190,7 @@ if($('ny-code').value)document.dispatchEvent(new CustomEvent('sessionpath:foreca
    conditions:{basis,positionMode:$('ny-position-mode').value,method:researchMethod,...filters}
   }}}));
  }
+ watchForecastArchive(render);
  host.addEventListener('change',e=>{
   if(e.target.id==='ny-basis'){
    for(const input of host.querySelectorAll('[data-ny-session]'))input.checked=false;

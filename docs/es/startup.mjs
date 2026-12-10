@@ -11,6 +11,6 @@ function recovery(message){
  box.append(text,retry);document.getElementById('dataset-status').after(box);
 }
 const timer=setTimeout(()=>{if(root.dataset.startup!=='ready')recovery('Loading is taking longer than usual. Your saved inputs are safe.');},45000);
-try{await import('./app-v5.js?v=ny-extensions-20261127');}
+try{await import('./app-v5.js?v=forecast-archive-20261210');}
 catch(error){console.error('SessionPath startup:',error);root.dataset.startup='failed';recovery('SessionPath could not finish loading. Please retry.');}
 finally{clearTimeout(timer);}
