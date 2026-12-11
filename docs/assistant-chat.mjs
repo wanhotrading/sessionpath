@@ -3,6 +3,8 @@ import {CHART_REFERENCE_VERSION,CHART_COMPARISON_PROMPT} from './chart-reading-r
 import {makeChartSessionPathCode} from './session-path-code.mjs?v=session-path-code-20261106';
 import {readChartResponse} from './chart-event-stream.mjs?v=grok-stream-20261108';
 import {createChartVisualReading} from './chart-visual-view.mjs?v=visual-reading-20261108';
+import {readExtensionQuestion, namedMethod, readClock} from './extension-evidence/question.mjs';
+import {extensionReply} from './extension-evidence/continuation.mjs';
 
 const MARKETS=['CL','NQ','ES','GC'];
 const WINDOWS=['03:00-05:00','05:00-08:30','08:30-16:00'];
@@ -179,12 +181,16 @@ export function mountAssistantChat({instrument,document:doc=globalThis.document,
  if(doc.getElementById('sessionpath-assistant')||!MARKETS.includes(instrument?.id))return null;
  const win=doc.defaultView,element=(tag,className,text)=>{const el=doc.createElement(tag);if(className)el.className=className;if(text!==undefined)el.textContent=text;return el;};
  const state=readChatState(storage,now()),messages=state.messages;let pending=state.pending,busy=false,controller=null,destroyed=false,lastWindow=WINDOWS[0],lastDate=state.lastDate,copyTimers=new Set(),pathRenderId=0,attachment=null,preparingImage=false,attachmentVersion=0,chartConfigController=null;
+ let extensionSlots=null, extensionContext='', lastStudy=null;
  const host=element('footer','sp-assistant');host.id='sessionpath-assistant';host.setAttribute('aria-label','Session elf assistant');
  const viewport=element('div','sp-chat-viewport');viewport.hidden=true;viewport.dataset.state='closed';
  const panel=element('section','sp-chat-panel');panel.id='sp-chat-panel';panel.hidden=true;panel.setAttribute('aria-label','Session elf conversation');panel.setAttribute('aria-hidden','true');panel.setAttribute('inert','');panel.inert=true;viewport.append(panel);
  const header=element('div','sp-chat-head'),brand=element('strong','','Session elf');const subtitle=element('span','','Forecast assistant');const close=element('button','sp-chat-close','×');close.type='button';close.setAttribute('aria-label','Close conversation');header.append(brand,subtitle,close);
  const history=element('div','sp-chat-history');history.setAttribute('role','log');history.setAttribute('aria-label','Conversation');history.setAttribute('aria-live','polite');history.setAttribute('aria-relevant','additions');
  const examples=element('div','sp-chat-examples');for(const query of ['CL 03-05','NQ 05-0830','GC 08:30-16:00']){const button=element('button','',query);button.type='button';button.addEventListener('click',()=>{input.value=query;submit(query);});examples.append(button);}
+ const oddsExample=element('button','','Extension odds');oddsExample.type='button';
+ oddsExample.addEventListener('click',()=>{input.value=instrument.id+' first touched 1.37× upper at 06:15 NY. Odds of 1.55× within 30 minutes?';input.focus();});
+ examples.append(oddsExample);
  const status=element('p','sp-chat-status');status.setAttribute('role','status');
  const attachmentBox=element('section','sp-chat-attachment');attachmentBox.hidden=true;attachmentBox.setAttribute('aria-label','Screenshot to send');const preview=element('img','sp-chat-preview');preview.alt='Selected chart screenshot';const attachmentInfo=element('div','sp-chat-attachment-info'),attachmentName=element('span','sp-chat-filename'),attachmentSize=element('small','sp-chat-image-size');attachmentInfo.append(attachmentName,attachmentSize);const removeAttachment=element('button','sp-chat-remove-image','×');removeAttachment.type='button';removeAttachment.setAttribute('aria-label','Remove screenshot');const disclosure=element('p','sp-chat-image-disclosure',CHART_IMAGE_DISCLOSURE);disclosure.setAttribute('aria-live','polite');
  const historicalLabel=element('label','sp-chat-historical-toggle'),historical=element('input');historical.type='checkbox';historicalLabel.append(historical,doc.createTextNode('Historical / replay screenshot'));
@@ -268,6 +274,52 @@ export function mountAssistantChat({instrument,document:doc=globalThis.document,
   const active=WINDOWS.find(window=>window.startsWith(board.dataset.cutoff+'-'));
   const date=doc.getElementById('replay-toggle')?.checked?doc.getElementById('trading-date')?.value||null:null;
   return {market:instrument.id,window:active||lastWindow,date};
+ }
+ function answerExtension(text,observation,chart,signal){
+  const context=contextNow(),today=nyDate(now());
+  const replay=Boolean(doc.getElementById('replay-toggle')?.checked);
+  const date=observation?.date || (replay?doc.getElementById('replay-date')?.value || context.date:context.date);
+  const scope=[context.market,date||today,chart?attachmentVersion:'text'].join('/');
+  if(scope!==extensionContext)extensionSlots=null;
+  extensionContext=scope;
+  // A verified code carries the named NY reference. Without one, label the archive reference in the reply.
+  const code=doc.getElementById('ny-code')?.value||'';
+  const token=code.split('|').find(field=>field.startsWith('NY1:'));
+  const methods={'NY1:OW':'Own Wide','NY1:OE':'Own Exact','NY1:PW':'Prior Wide','NY1:PE':'Prior Exact'};
+  const nyMethod=token ? namedMethod(methods[token])||'custom' : null;
+  const parsed=readExtensionQuestion(text,{...context,date,today,nyMethod,
+   minute:observation?.cutoff?readClock(observation.cutoff.slice(-5)):null},extensionSlots);
+  if(!parsed){extensionSlots=null;return false;}
+  if(observation?.date && parsed.slots.asOf && observation.date!==parsed.slots.asOf){
+   bubble('assistant','The date in your message differs from the screenshot date you selected. Please use the same New York date in both.');return true;
+  }
+  extensionSlots=parsed.slots;
+  if(parsed.message){bubble('assistant',parsed.message);return true;}
+  return showExtensionEvidence(parsed.query,chart,signal);
+ }
+ async function showExtensionEvidence(q,chart,signal){
+  const key=q.market+'-'+q.method;
+  if(lastStudy?.key!==key){
+   status.textContent='Counting archived five-minute candles…';
+   const timeout=setTimeout(()=>controller?.abort(),requestTimeout);
+   try{
+    const url=new URL('extension-evidence/'+key+'.json',rootURL);
+    const response=await fetchImpl(url.href,{signal,credentials:'same-origin'});
+    if(!response.ok)throw Error();
+    const study=await response.json();
+    if(signal.aborted||destroyed)throw abortError();
+    if(study.schema!==1||study.market!==q.market||study.method!==q.method||!Array.isArray(study.rows))throw Error();
+    lastStudy={key,study};
+   }catch(error){
+    if(destroyed)throw error;
+    throw new Error('The historical extension archive could not be loaded. Please try again.');
+   }finally{clearTimeout(timeout);}
+  }
+  if(signal.aborted||destroyed)throw abortError();
+  const answer=extensionReply(lastStudy.study,q);
+  bubble('assistant',(chart?'Using the level and side in your message.\n\n':'')+answer,{remember:!chart});
+  if(chart)clearAttachment();
+  return true;
  }
  function failure(error,query,{chart=false}={}){
   if(error?.name==='AbortError'||destroyed)return;
@@ -513,6 +565,8 @@ export function mountAssistantChat({instrument,document:doc=globalThis.document,
   try{if(chart)observation=chartObservationNow();}catch(error){open();status.textContent=error.message;return;}
   query=query.trim();controller?.abort();controller=new AbortController();const signal=controller.signal;let timedOut=false;open();setBusy(true,chart?'Reading your screenshot…':'Understanding your request…');if(!resumedIntent)bubble('user',query,{remember:!chart});input.value='';
   try{
+   const evidence=!resumedIntent&&answerExtension(query,observation,chart,signal);
+   if(evidence){await evidence;return;}
    if(chart){
     const context=contextNow(),request={message:query,context,referenceVersion:CHART_REFERENCE_VERSION,
      image:{dataUrl:chart.dataUrl},...(observation?{observation}:{})};

@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import './test-extension-evidence.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {boxEndOutlook,earlierRows,firstKind,fixedClockReference,knownFinish,observationSide,studyMethod} from '../docs/box-close/model.mjs';

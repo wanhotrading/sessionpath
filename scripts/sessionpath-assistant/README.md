@@ -6,6 +6,23 @@ No model-generated forecast numbers or Pine code are accepted.
 The separate opt-in screenshot route returns bounded visual descriptions only;
 it never calls the forecast adapter or generates a trading recommendation.
 
+For a question such as “ES first hit 1.437× on the lower side at 06:15 NY.
+How often did it reach 1.62× in the next 20 minutes?”, the chat reads a
+same-market archive on demand. It compares the supplied decimals against
+observed fractions of the full frozen mean-box width. The numerator and
+denominator are stored separately to preserve levels between presets.
+“Currently at” uses completed closes in the band from the stated level up to
+the smaller of 0.05× higher or the target. “First touched” uses the first wick
+to reach or pass the level on that side in that box. A target already tagged
+by the observation candle is ineligible. Each earlier trading date counts
+once. A wider time comparison, when shown, includes the exact-time cases.
+Intervals are approximate Wilson intervals across historical dates.
+
+Regenerate the per-market, per-method files with
+`node scripts/build-extension-evidence.mjs PATH_TO_RESEARCH_OUTPUTS`.
+The builder verifies the research input digests and the dates used to fit
+each historical box before exporting dimensionless price paths.
+
 For text intent, the Worker uses only `nvidia/nemotron-3.5-super-vl:free`, without a fallback array,
 plugins or user-selected models. The official OpenRouter model catalog verified
 zero prompt/completion pricing, optional reasoning and structured-output support
