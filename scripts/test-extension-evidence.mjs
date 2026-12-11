@@ -42,6 +42,12 @@ test('arbitrary input, whole-width units, fixed deadlines and follow-ups',()=>{
   assert.equal(parse('ES 1.32x upper at 11:05. Odds?',{...context,nyMethod:'nyPriorExact'}).query.method,'nyOwnWide');
   assert.match(parse('CL reached 1.6x on the upper side at 11:05 on 2028-01-06, odds?',context).message,/valid New York/);
   assert.equal(parse('CL currently trading at 1.337x downside at 07:15, chances of 1.61x?',context).query.mode,'close');
+  const reversed=parse('What are the odds of touching 1.9931x by 10:45 if CL is currently at 1.7329x upper at 10:15?',context);
+  assert.deepEqual([reversed.query.level,reversed.query.target,reversed.query.minute,reversed.query.horizon],[1.7329,1.9931,615,30]);
+  const longer={...context,archiveStart:'2016'};
+  const reference=parse('CL first hit 1.37x upper at 06:15, odds?',longer);
+  assert.match(reference.message,/starting in 2016/);
+  assert.equal(parse('use the 2022 reference',longer,reference.slots).query.level,1.37);
 });
 
 test('one date each, exact decimals, candle ordering, no lookahead and sparse outcomes',()=>{

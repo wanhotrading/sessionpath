@@ -13,7 +13,7 @@ export function clock(minute) {
   return String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
 }
 export const plus = (level, increment) => Number((level + increment).toPrecision(15));
-const levelText = n => Number(n).toLocaleString('en-US', {useGrouping:false, maximumSignificantDigits:16}) + '×';
+const levelText = n => String(n) + '×';
 
 function firstPassage(records, denominator, multiple) {
   for (let j = 0; j < records.length; j += 2) {

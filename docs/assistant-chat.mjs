@@ -287,7 +287,8 @@ export function mountAssistantChat({instrument,document:doc=globalThis.document,
   const token=code.split('|').find(field=>field.startsWith('NY1:'));
   const methods={'NY1:OW':'Own Wide','NY1:OE':'Own Exact','NY1:PW':'Prior Wide','NY1:PE':'Prior Exact'};
   const nyMethod=token ? namedMethod(methods[token])||'custom' : null;
-  const parsed=readExtensionQuestion(text,{...context,date,today,nyMethod,
+  const archiveStart=doc.querySelector('select[aria-label="Forecast archive"]')?.value;
+  const parsed=readExtensionQuestion(text,{...context,date,today,nyMethod,archiveStart,
    minute:observation?.cutoff?readClock(observation.cutoff.slice(-5)):null},extensionSlots);
   if(!parsed){extensionSlots=null;return false;}
   if(observation?.date && parsed.slots.asOf && observation.date!==parsed.slots.asOf){

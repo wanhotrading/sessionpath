@@ -64,7 +64,7 @@ export function readExtensionQuestion(raw, ctx, previous=null) {
   const time = readClock(scenario);
   const isFollowup = Boolean(previous) && (
     /^(?:what (?:if|about)|how about|and\b|instead\b|try\b|use\b|target\b|to\b|make (?:it|that)|(?:by|until) (?:the )?(?:box|session) (?:end|close))/i.test(text) ||
-    (text.length < 75 && (explicitLevel || hasSide || time !== null || deadline || /^\d{4}-\d{2}-\d{2}$|^(?:cl|nq|es|gc)$|\b(?:minutes?|mins?|first touch|current close|own wide|own exact|prior wide|prior exact)\b/.test(text)))
+    (text.length < 75 && (explicitLevel || hasSide || time !== null || deadline || /^\d+(?:\.\d+)?$|^\d{4}-\d{2}-\d{2}$|^(?:cl|nq|es|gc)$|\b(?:minutes?|mins?|first touch|current close|own wide|own exact|prior wide|prior exact)\b/.test(text)))
   );
   const isExtension = /^\s*[+-]?(?:\d+(?:\.\d+)?|\.\d+)\s*[x×]\s*[?.!]?\s*$/.test(text) ||
     (terms || (hasSide && time !== null)) && (explicitLevel || /\b\d+\.\d+\b|\b(?:rate|multiple|level|extended to|reached)\s+\d+\b/.test(text) || /further expansion|expand further|extension odds|extension chance/.test(text));
@@ -92,7 +92,10 @@ export function readExtensionQuestion(raw, ctx, previous=null) {
   if (time !== null) slots.minute = time;
   if (slots.minute == null && Number.isInteger(ctx.minute)) slots.minute = ctx.minute;
   if (values.length === 1 && isFollowup && base.level && !targetOnly && /^(?:what about|how about)\s+[+-]?\d.*(?:instead)?\??$/.test(text) && !hasSide && time === null) return reply('Do you want to change the starting level or the target? Say “start at …” or “target …”.');
-  for (const [i,item] of values.entries()) {
+  // A trader may ask for the target first, then describe where price is now.
+  const targetFirst = values.length===2 && /\b(?:from|after|given|if|starting at|currently at|now at)\b/.test(amountText.slice(values[0].index+1,values[1].index));
+  const ordered = targetFirst ? [values[1],values[0]] : values;
+  for (const [i,item] of ordered.entries()) {
     if (item.side && slots.side && slots.side !== item.side) return reply('A negative chart coordinate is on the lower side. Which side and multiple did you intend?');
     if (item.side) slots.side = item.side;
     if (!Number.isFinite(item.value)) return reply('Please give a finite box multiple.');
@@ -113,6 +116,7 @@ export function readExtensionQuestion(raw, ctx, previous=null) {
   else if (period) slots.horizon = Number(period[1])*(/^(?:h)/.test(period[2])?60:1);
   else if (/\b(?:seconds?|secs?|tomorrow|next session|end of day)\b/.test(text)) return reply('Please use a horizon in five-minute steps within this box, or say “by the box close”.');
   slots.nyMethod = namedMethod(text) || slots.nyMethod;
+  if (/\b(?:use|using|with|compare|on|the)\s+(?:the\s+)?2022[\s-]+(?:reference|archive|study)\b/.test(text)) slots.researchArchive=true;
   if (slots.horizon != null) delete slots.deadline;
   const missing = [];
   if (slots.level == null) missing.push('the starting multiple (for example 1.37×)');
@@ -130,6 +134,7 @@ export function readExtensionQuestion(raw, ctx, previous=null) {
   if (horizon !== 'end' && slots.minute + horizon > box.end) return reply('There are only '+(box.end-slots.minute)+' minutes left in this box. Say “by the box close” to count that shorter horizon.');
   const target = slots.target ?? plus(slots.level, slots.increment ?? .10);
   if (target <= slots.level || !Number.isFinite(target)) return reply('The next same-side target must be greater than '+slots.level+'×. What target would you like?');
+  if (ctx.archiveStart==='2016' && slots.market===ctx.market && !slots.researchArchive) return reply('Your dashboard uses the archive starting in 2016. The extension study fitted its historical boxes using the archive starting in 2022. Say “use the 2022 reference” to compare with those boxes.');
   const method = box.start !== 510 ? box.method : slots.nyMethod || (slots.market === ctx.market && ctx.nyMethod) || 'nyOwnWide';
   if (method === 'custom') return reply('The selected NY box uses custom settings. Which archived mean box should I compare: Own Wide, Own Exact, Prior Wide or Prior Exact?');
   return {slots, query:{...slots,method,target,horizon,defaultTarget:slots.target == null && slots.increment == null,
