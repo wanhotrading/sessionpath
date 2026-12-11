@@ -87,6 +87,29 @@ async function checkAvrComparison(page, market, card) {
   console.log('NQ AVR comparison uses its 95-day sample, orders the available charts by AVR, and supports keyboard and mobile review.');
 }
 
+async function checkExtensionChat(page,market) {
+  const input=page.getByRole('textbox',{name:'Ask Session elf',exact:true});
+  const answer=page.locator('#sp-chat-panel .sp-chat-assistant').last();
+  const send=async text=>{await input.fill(text);await input.press('Enter');};
+  const calls=[];
+  const watch=req=>{if(/\/api\/(?:chat|chart)$/.test(req.url()))calls.push(req.url());};
+  page.on('request',watch);
+  try {
+    const sample={CL:[1,4],NQ:[2,6],ES:[2,3],GC:[2,3]}[market];
+    await send('1.37x');
+    await answer.filter({hasText:/side.*completed candle time/}).waitFor();
+    await send('upper at 06:15 NY, target 1.55x within 30 minutes');
+    await answer.filter({hasText:sample[0]+' of '+sample[1]+' eligible days'}).waitFor();
+    assert.ok((await answer.innerText()).includes(market+' · 05:00–08:30 mean box · upper side'));
+    await send(market+' first touched 123.4567x lower at 06:15. Odds of another 0.25x?');
+    await answer.filter({hasText:/No eligible historical days/}).waitFor();
+    assert.ok((await answer.innerText()).includes('123.7067×'));
+    assert.deepEqual(calls,[]);
+    await page.getByRole('button',{name:'Close conversation',exact:true}).click();
+    console.log(market+' Elf handles arbitrary decimal levels, clarification and zero evidence.');
+  } finally {page.off('request',watch);}
+}
+
 async function checkRestoredNQArchive(context) {
   const page = await context.newPage();
   try {
@@ -756,6 +779,7 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
     await checkAvrComparison(page,market,card);
     await checkDiscordMacro(page,market);
     await checkBoxEnd(page,market);
+    await checkExtensionChat(page,market);
     if(market==='CL') {
       await checkComparison(page);
       await checkBboxReturnPath(context);
