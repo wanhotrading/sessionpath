@@ -387,6 +387,67 @@ async function checkNextWindowPreview(page, market) {
   console.log(market+' next-window hold preview and restored verified forecast checked.');
 }
 
+async function checkLondonReminder(page,market) {
+  const {verifiedFirstBreach} = await import('./personal-tradingview/backend/router.mjs');
+  const {records} = JSON.parse(await readFile(resolve('docs/assistant-historical-inputs.json'),'utf8'));
+  const date = '2026-11-27';
+  const snapshots = records.filter(r=>r.market===market && r.date===date).slice(0,2).map(r=>r.snapshot);
+  const [early,late] = snapshots;
+  const tick = {CL:.01,NQ:.25,ES:.25,GC:.1}[market];
+  const high = Math.max(early.reference_price,late.reference_price) + 5*tick;
+  const low = Math.min(early.reference_price,late.reference_price) - 5*tick;
+  const close = late.reference_price;
+  // Synthetic, nested London range with both extrema inside the overnight bounds.
+  for (const s of snapshots) {
+    s.range_high = high + 10*tick;
+    s.range_low = low - 10*tick;
+  }
+  const alert = page.locator('.london-range-reminder');
+  const packet = {market,session_date:date,source_symbol:market+'1!',last_price:close,snapshots};
+  const bars = Array.from({length:24},()=>[high,low,close].map(v=>Math.round(v/tick))).flat();
+  const pattern = '**/api/followup?**';
+  let checks = 0;
+  await page.route(pattern,route=>{
+    const q = Object.fromEntries(new URL(route.request().url()).searchParams);
+    if(q.cutoff!=='03:00') return route.fallback();
+    checks++;
+    const result = verifiedFirstBreach({...packet,research_bars:bars},{...q,upper:+q.upper,lower:+q.lower});
+    return route.fulfill({json:{market,date,cutoff:q.cutoff,...result},headers:{'access-control-allow-origin':'*'}});
+  });
+  const emit = async (minute,upper=high,lower=low,lag=0) => {
+    const at = Date.parse(date+'T05:00:00Z') + minute*60000;
+    await page.clock.setFixedTime(new Date(at+60000));
+    const observed = new Date(at-lag*60000).toISOString();
+    await page.evaluate(detail=>document.dispatchEvent(new CustomEvent('sessionpath:verified-checkpoints',{detail})),{
+      ...packet, observed_at:observed,research_through:minute-lag,
+      next_window_observation:{version:1,cutoff:'05:00',as_of:observed,close,
+        range_high:late.range_high,range_low:late.range_low,london_high:upper,london_low:lower},
+    });
+  };
+  try {
+    const starts = {CL:'98.6%',NQ:'96.2%',ES:'97.6%',GC:'95.4%'};
+    await emit(300,late.range_high+tick);
+    assert.ok(await alert.isHidden());
+    const start = market==='CL' ? 300 : 305;
+    await emit(start);
+    await alert.filter({hasText:starts[market]}).waitFor({timeout:5000});
+    assert.equal(checks,start===300 ? 0 : 2);
+    await emit(330);
+    await alert.filter({hasText:'intact at 05:30 NY'}).waitFor({timeout:5000});
+    if(market==='CL') assert.match(await alert.innerText(),/55\/57 .*96\.5%/);
+    await emit(335,high,low,5);
+    assert.ok(await alert.isHidden());
+    await emit(335);
+    assert.ok(await alert.isVisible());
+    await emit(340,high+(market==='CL'?tick:0),low-(market==='CL'?0:tick));
+    assert.ok(await alert.isHidden());
+    await emit(345);
+    assert.ok(await alert.isHidden(),'a return inside cannot undo a wick breach');
+    assert.equal(checks,start===300 ? 0 : 2);
+    console.log(market+' conditional London range reminder, stale data and one-tick breach verified.');
+  } finally { await page.unroute(pattern); }
+}
+
 async function checkNyExtensions(page, market, path) {
   await page.getByRole('button', {name:'Open tools', exact:true}).click();
   const tools = page.getByRole('dialog', {name:'Tools', exact:true});
@@ -786,6 +847,7 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
       await checkReplayReturn(context);
     }
     await checkNextWindowPreview(page,market);
+    await checkLondonReminder(page,market);
     await checkNyExtensions(page,market,path);
     if(market==='NQ') await checkRestoredNQArchive(context);
   } finally {await context.close();}
