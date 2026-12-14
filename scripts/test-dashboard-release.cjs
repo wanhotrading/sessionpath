@@ -512,16 +512,24 @@ async function checkBoxEnd(page,market) {
   const snapshots=records.filter(r=>r.market===market && r.date===date).map(r=>r.snapshot);
   const frozen=snapshots.find(s=>s.cutoff==='05:00');
   const printed=(frozen.range_high-frozen.range_low)/frozen.avr;
-  await page.route('**/api/followup?*',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{
+  await page.route('**/api/followup?*',route=>{
+    const q=new URL(route.request().url()).searchParams;
+    if(+q.get('upper')===1e9 && +q.get('lower')===frozen.range_low)
+      return route.fulfill({headers:{'access-control-allow-origin':'*'},json:{market,date,cutoff:'05:00',status:'unbreached',minute:395}});
+    return route.fulfill({headers:{'access-control-allow-origin':'*'},json:{
     market,date,cutoff:'05:00',status:'breach',minute:335,touch75:{minute:330,side:'U',zone:'U',beforeBreach:true},
     observation:{side:'U',signalType:'CLOSE_OUTSIDE',strengthPercent:2,
       alreadyReached:{reach120:false,reach130:false}}
-  }}));
+  }});});
   await page.evaluate(packet=>document.dispatchEvent(new CustomEvent('sessionpath:verified-checkpoints',{detail:packet})),{
     market,session_date:date,source_symbol:market+'1!',observed_at:'2026-11-27T11:35:00.000Z',research_through:395,
     last_price:frozen.reference_price,snapshots,range_expansion:{'05:00':[printed+.03,printed+.06,printed+.09]}
   });
   await section.getByText('Upper first breach · closed outside at 05:35',{exact:true}).waitFor();
+  const pending=page.locator('.pending-continuation');
+  await pending.locator('[data-side="H"][data-result="reached"]').filter({hasText:/05:35 NY/}).waitFor({timeout:9000});
+  await pending.locator('[data-side="L"][data-result="pending"]').filter({hasText:/Next 30 min/}).waitFor({timeout:9000});
+  assert.match(await pending.innerText(),/06:35 NY .*TradingView/);
   await touchAlert.waitFor();
   assert.match(await touchAlert.innerText(),/^Upper 75% reached at 05:30 NY · \d+\.\d% close outside at touch$/);
   await graph.getByText('Verified observation · 06:35 NY',{exact:true}).waitFor();
@@ -543,6 +551,7 @@ async function checkBoxEnd(page,market) {
   await page.setViewportSize({width:390,height:844});
   const fits=await section.evaluate(el=>el.scrollWidth<=el.clientWidth+1);
   assert.ok(fits,market+' closing card fits the mobile panel');
+  assert.ok(await pending.evaluate(el=>el.scrollWidth<=el.clientWidth+1),market+' remaining odds fit on mobile');
   await page.setViewportSize({width:1280,height:720});
   const states=await page.evaluate(async({market,base})=>{
     const {mountBoxClose}=await import(new URL('box-close/card.mjs',base).href);
@@ -744,17 +753,23 @@ async function checkCandleChart(page,chart,market,open) {
     await dialog.getByRole('button',{name:'Connect privately'}).click();
     await dialog.getByText('Private candle feed connected.').waitFor();
     await dialog.getByRole('button',{name:'Close',exact:true}).click();
+    const pending=page.locator('.pending-continuation');
+    await pending.filter({hasText:/Last verified 05:15 NY .*Chart/}).waitFor({timeout:8000});
+    assert.equal(await pending.locator('[data-result="pending"]').count(),2);
+    const prior=await pending.innerText();
     for(const kind of ['up','down','hlc'])assert.equal(await chart.locator('g.price-candle.'+kind).count(),1);
     assert.equal(await chart.locator('g.price-candle.hlc rect').getAttribute('visibility'),'hidden');
     await chart.locator('summary').click();
     await chart.locator('[data-time]').selectOption('310');
     assert.match(await chart.locator('[data-bar]').innerText(),/05:05–05:10 NY · O /);
+    assert.equal(await pending.innerText(),prior,'chart inspection cannot rewrite the observation');
     await chart.getByRole('button',{name:'Latest observation'}).click();
     await chart.locator('summary').click();
     await chart.getByRole('button',{name:'Candle data'}).click();
     await dialog.getByRole('button',{name:'Disconnect private candles'}).click();
     await dialog.getByRole('button',{name:'Close',exact:true}).click();
     assert.equal(await chart.locator('g.price-candle').count(),0);
+    await pending.filter({hasText:/Last verified 05:00 NY .*Checkpoint/}).waitFor({timeout:8000});
     assert.equal(requests,1);
   } finally {await page.unroute(pattern);}
 }
