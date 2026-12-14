@@ -225,6 +225,13 @@ html:has(body.session-board-active):not([data-loading-cover]) { overflow-y: auto
 .followup-reading .research-stat span { font-size: 12px; }
 .session-board .followup-reading .research-stat strong { margin: 3px 0; font-size: clamp(16px, 1.6vw, 23px); }
 .session-board .followup-reading .research-stat small { line-height: 1.35; }
+.session-board .pending-continuation .research-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); margin-bottom:6px; }
+.pending-continuation .research-stat[data-result="pending"] strong { color:#b7f0e1; }
+.pending-continuation .research-stat[data-result="reached"] strong { color:#d0c2ff; }
+.pending-continuation .pending-delay { color:#ffd081; }
+.pending-continuation details .compact-note { line-height:1.45; margin-top:5px; }
+.pending-continuation .research-stat { overflow-wrap:anywhere; }
+@media(max-width:360px){.session-board .pending-continuation .research-metrics { grid-template-columns:1fr; }}
 .box-close-details { margin-top: 8px; }
 .box-close-details > summary { color: #d6d4ef; cursor: pointer; font-size: 12px; width: fit-content; }
 .box-close-reference { margin: 8px 0; }

@@ -19,7 +19,7 @@ function frequency(k,n) {
   return n < 10 ? k+'/'+n : pc(k/n)+' · '+k+'/'+n;
 }
 
-export function mountPriceChart(market, readBBox) {
+export function mountPriceChart(market, readBBox, onCandleChange) {
   const root=document.createElement('section');
   root.id='sessionpath-price-chart';
   root.className='session-price-chart';
@@ -52,7 +52,7 @@ export function mountPriceChart(market, readBBox) {
   const boxCache=new Map(), bboxCache=new Map(), observedRanges=new Map();
   const collectCloses=rememberChartCloses(market);
   let ranges=[],bars=[],barsByTime=new Map(),imported=null,importScope='';
-  const reader=privateCandleReader(market,()=>{syncAccess();if(ctx)update(ctx);});
+  const reader=privateCandleReader(market,()=>{syncAccess();if(ctx)update(ctx);onCandleChange?.();});
   const dialog=field('data-dialog');
   function syncAccess(){
     field('unlock').hidden=reader.connected;field('lock').hidden=!reader.active;
@@ -278,5 +278,6 @@ export function mountPriceChart(market, readBBox) {
     render();
   }
   update(null);
-  return {root,update,observe};
+  // Cursor selections, hypothetical prices and manual CSVs stay in the chart.
+  return {root,update,observe,verifiedBars:data=>ctx===data ? reader.bars : null};
 }

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import './test-extension-evidence.mjs';
+import './test-continuation.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';

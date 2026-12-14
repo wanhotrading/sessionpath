@@ -5,9 +5,9 @@ import { mountFeedWatermark } from './board-feed-watermark.mjs?v=news-ticker-202
 import { cancelForecastTextMotion, revealForecastText } from './forecast-text-motion.mjs?v=market-row-20261118';
 import { createSavedCheckpointReader } from './saved-forecast-checkpoints.mjs?v=candle-lookback-20261127';
 import { archivedResearchBar, contractSymbol } from './followup-observations.mjs?v=2';
-import { mountSessionFollowup } from './session-followup.mjs?v=box-chart-1';
+import { mountSessionFollowup } from './session-followup.mjs?v=continuation-1';
 import { mountRemainingExpansion } from './range-expansion/panel.mjs?v=box-chart-1';
-import { mountPriceChart } from './box-close/price-chart.mjs?v=candles-1';
+import { mountPriceChart } from './box-close/price-chart.mjs?v=continuation-1';
 import { mountNextWindowPreview, nextWindowInputs } from './next-window-preview.mjs';
 import { mountLondonReminder } from './london-range-reminder.mjs';
 
@@ -156,7 +156,7 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
   const left = node('div', 'session-board-left');
   left.append(...cards.map(card => card.panel));
   if (bboxPanel) left.append(bboxPanel);
-  const priceChart = mountPriceChart(market,readBBoxScenario);
+  const priceChart = mountPriceChart(market,readBBoxScenario,scheduleUpdate);
   const paths = $('sessions-section');
   const right = node('div', 'session-board-right');
   const followupPanel = node('section', 'research-followup');
@@ -332,6 +332,7 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
       rangeObservation:observedRange?{time:observedRange.minute,high:observedRange.projected.range_high,low:observedRange.projected.range_low}:null,
       packets:[packet,knownFeed],year:$('year').value};
     priceChart.update(context);
+    context.privateBars=priceChart.verifiedBars(context);
     void renderFollowup(context);
   }
   function refreshNYCode() {

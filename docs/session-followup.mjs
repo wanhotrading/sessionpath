@@ -1,4 +1,5 @@
 import {rankFollowup} from './followup-percentiles.mjs';
+import {mountContinuation} from './continuation/panel.mjs';
 import {mountBoxClose} from './box-close/card.mjs?v=box-chart-1';
 import {completedEndpointClose, firstCompletedBreach} from './followup-observations.mjs?v=3';
 
@@ -67,14 +68,15 @@ const breachStatus = {
 };
 
 export function mountSessionFollowup(host, {market, loadResearch, historyURL, onSignal}) {
-  const endpoint = reading('Next-window continuation');
+  const live = mountContinuation(market,readFirstBreach);
+  const endpoint = reading('At box open · original continuation odds');
   const breach = reading('After the first breach');
   const closing = reading('Inside or outside');
   const touchAlert=element('p','box-ud75-alert');
   touchAlert.hidden=true;
   touchAlert.setAttribute('role','status');
   const boxClose = mountBoxClose(closing.detail, market, undefined, touchAlert);
-  host.append(element('h2', '', 'Continuation & first breach'), endpoint.root, breach.root, touchAlert, closing.root);
+  host.append(element('h2', '', 'Continuation & first breach'), live.root, endpoint.root, breach.root, touchAlert, closing.root);
   let research, revision = 0;
   const readings = new Map();
 
@@ -86,7 +88,7 @@ export function mountSessionFollowup(host, {market, loadResearch, historyURL, on
     }
     const key = url.href;
     const cached = readings.get(key);
-    if (cached?.terminal || cached?.through === through) return cached.promise;
+    if (cached?.terminal || (cached?.through === through && !(cached.retryAt<=Date.now()))) return cached.promise;
     if (readings.size >= 12) readings.delete(readings.keys().next().value);
     const item = {through, terminal:false};
     item.promise = fetch(url, {credentials:'omit', cache:'no-store', signal:AbortSignal.timeout(6000)})
@@ -101,7 +103,10 @@ export function mountSessionFollowup(host, {market, loadResearch, historyURL, on
         }
         item.terminal = ['breach','ambiguous'].includes(value.status) || value.status === 'unbreached' && at === endMinute;
         return value;
-      }).catch(() => ({status:'unavailable'}));
+      }).catch(() => ({status:'unavailable'})).then(value=>{
+        if (!item.terminal && (value.status!=='unbreached' || value.minute<Math.min(through,endMinute))) item.retryAt=Date.now()+30000;
+        return value;
+      });
     readings.set(key,item);
     return item.promise;
   }
@@ -110,7 +115,9 @@ export function mountSessionFollowup(host, {market, loadResearch, historyURL, on
     const {date, window, record, bounds, priorBounds, through, remoteThrough, barAt, exactClose, replay} = context;
     const run = ++revision;
     boxClose.begin(context);
+    endpoint.root.hidden=window?.minute===180;
     if (!record) {
+      void live.update(context);
       show(endpoint, 'Waiting for a verified checkpoint.');
       show(breach, 'Waiting for the SessionPath box.');
       return;
@@ -118,6 +125,7 @@ export function mountSessionFollowup(host, {market, loadResearch, historyURL, on
     const {minute, endMinute} = window;
     const id = windows[minute];
     const close = completedEndpointClose(record, minute, barAt, exactClose);
+    void live.update(context,close);
     const signal = !bounds ? null : !barAt && Number.isInteger(remoteThrough) && remoteThrough > minute ?
       await readFirstBreach(date, window, bounds, remoteThrough) : firstCompletedBreach({start: minute, end: endMinute, through,
         bounds:{...bounds,open:record.snapshot.reference_price},barAt});
