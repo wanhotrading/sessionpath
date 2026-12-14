@@ -9,6 +9,7 @@ import { mountSessionFollowup } from './session-followup.mjs?v=box-chart-1';
 import { mountRemainingExpansion } from './range-expansion/panel.mjs?v=box-chart-1';
 import { mountPriceChart } from './box-close/price-chart.mjs?v=candles-1';
 import { mountNextWindowPreview, nextWindowInputs } from './next-window-preview.mjs';
+import { mountLondonReminder } from './london-range-reminder.mjs';
 
 const windows = [
   { cutoff: '03:00', end: '05:00', minute: 180, endMinute: 300 },
@@ -172,6 +173,7 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
   board.append(grid, priceChart.root);
   $('workspace').prepend(board);
   const renderFollowup = mountSessionFollowup(followupPanel, {market, loadResearch: followup.loadResearch, historyURL,onSignal:priceChart.observe});
+  const updateLondonReminder = mountLondonReminder(followupPanel, market, historyURL);
 
   const topbar = document.querySelector('.topbar');
   const brand = topbar.querySelector('.brand');
@@ -270,6 +272,7 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
     const window = windows[index];
     const card = cards[index];
     if (!record) {
+      void updateLondonReminder();
       priceChart.update(null);
       card.expansion.update(null);
       void renderFollowup({record});
@@ -324,6 +327,7 @@ export function mountSessionBoard({ market, nyClock, mainInputPlan, archive, his
       return studyCloses.get([date,record.contract,t].join('|'));
     }
     const observedRange=!replay && windows[index+1] ? previewInputs(window,windows[index+1],record,clock) : null;
+    void updateLondonReminder(clock, packet, window.minute === 300 ? observedRange : null);
     const context={date, window, record, bounds, priorBounds, through, remoteThrough:packet?.research_through, barAt, exactClose, replay, asOfMinute, clockClose,
       rangeObservation:observedRange?{time:observedRange.minute,high:observedRange.projected.range_high,low:observedRange.projected.range_low}:null,
       packets:[packet,knownFeed],year:$('year').value};

@@ -2,9 +2,48 @@ import { test } from 'node:test';
 import './test-extension-evidence.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {breakSample} from '../docs/london-range-reminder.mjs';
 import {boxEndOutlook,earlierRows,firstKind,fixedClockReference,knownFinish,observationSide,studyMethod} from '../docs/box-close/model.mjs';
 import {firstTouchOdds,landmarkCurve,verifiedLandmark} from '../docs/box-close/landmarks.mjs';
 import {chartPoints,chartRanges,chartScenario,closingCases,bboxScenario,minimumPrinted,rememberChartCloses} from '../docs/box-close/chart-scenario.mjs';
+
+test('London range reminder counts each day once and removes earlier breaks',()=>{
+  assert.deepEqual(breakSample('CL',300),{broken:144,stillInside:146,rate:'98.6%'});
+  assert.deepEqual(breakSample('CL',330),{broken:55,stillInside:57,rate:'96.5%'});
+  assert.deepEqual(breakSample('CL',505),{broken:1,stillInside:3,rate:'33.3%'});
+  for(const t of [295,302,510]) assert.equal(breakSample('CL',t),null);
+});
+
+const researchRoot = process.env.SESSIONPATH_RESEARCH_OUTPUTS;
+test('every London reminder count agrees with the original five-minute candles',{skip:!researchRoot},async()=>{
+  for(const folder of ['first-breach-study','es-first-breach-study','gc-first-breach-study']){
+    const read = async path=>JSON.parse(await readFile(join(researchRoot,folder,path),'utf8'));
+    const windows = await read('windows.json');
+    for(const [market,days] of Object.entries(await read('normalized-sources.json'))){
+      // Same eligibility as the 05:00 continuation study, which uses a prior 03:00 box.
+      const dates = new Set(windows.filter(w=>w.market===market && w.start===180).map(w=>w.date));
+      const counts = Array.from({length:42},()=>({broken:0,stillInside:0}));
+      for(const {date,bars} of days){
+        if(!dates.has(date)) continue;
+        const span = (a,b)=>bars.slice(a,b).reduce(([h,l],[,hi,lo])=>[Math.max(h,hi),Math.min(l,lo)],[-Infinity,Infinity]);
+        const [priorHigh,priorLow] = span(0,90), [high,low] = span(90,114);
+        if(high>priorHigh || low<priorLow) continue;
+        const [endHigh,endLow] = span(114,156);
+        for(const [index,count] of counts.entries()){
+          const [seenHigh,seenLow] = span(114,114+index);
+          if(seenHigh>high || seenLow<low) break;
+          count.stillInside++;
+          if(endHigh>high || endLow<low) count.broken++;
+        }
+      }
+      for(const [i,count] of counts.entries()){
+        const {broken,stillInside} = breakSample(market,300+5*i);
+        assert.deepEqual({broken,stillInside},count,market+' at minute '+(300+5*i));
+      }
+    }
+  }
+});
 
 test('verified chart closes survive instrument switches and reloads, isolated by market, contract, date and replay',()=>{
   const values=new Map(), storage=()=>({getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)});
