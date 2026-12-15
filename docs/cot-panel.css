@@ -17,6 +17,16 @@
 #cot-positioning-dialog .cot-snapshot-note{display:flex;flex-wrap:wrap;align-items:center;gap:7px 11px;color:#b5c5dd;font-size:11px;line-height:1.6;margin:0 0 16px}
 #cot-positioning-dialog .cot-snapshot-badge{padding:4px 9px;border-radius:20px;background:#c7b0ed16;border:1px solid #c7b0ed44;color:#dac8f8}
 #cot-positioning-dialog .cot-units-note{flex-basis:100%;color:#c6d3e8}
+#cot-positioning-dialog .cot-history-download{display:inline-flex;align-items:center;min-height:36px;padding:6px 11px;border:1px solid #bb9ff066;border-radius:10px;color:#eadbff;background:#bb9ff016;text-decoration:underline;text-underline-offset:3px;font-size:12px}
+#cot-positioning-dialog .cot-history-download:hover{background:#bb9ff031}
+#cot-positioning-dialog .cot-rank-legend{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:0 0 18px}
+#cot-positioning-dialog .cot-rank{display:inline-block;align-self:flex-start;max-width:100%;padding:3px 8px;border:1px solid currentColor;border-radius:8px;font-size:11px;line-height:1.5;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#cot-positioning-dialog .cot-rank-very-low{color:#afeaff;background:#154356}
+#cot-positioning-dialog .cot-rank-low{color:#c3ccff;background:#303d69}
+#cot-positioning-dialog .cot-rank-middle{color:#dae2f3;background:#394760}
+#cot-positioning-dialog .cot-rank-high{color:#ffe2a3;background:#574327}
+#cot-positioning-dialog .cot-rank-very-high{color:#ffd3b9;background:#613c37}
+#cot-positioning-dialog .cot-rank-unavailable{color:var(--cot-muted);font-size:11px}
 #cot-positioning-dialog .cot-bias{padding:23px 24px;border-radius:20px;background:linear-gradient(130deg,#bba7e817,#05132624);border:1px solid #ccb2f050;margin-bottom:17px}
 #cot-positioning-dialog .cot-bias-bullish{border-color:#8fe2c755;background:linear-gradient(130deg,#6ad6b115,#071e2b27)}
 #cot-positioning-dialog .cot-bias-bearish{border-color:#ed9eb655;background:linear-gradient(130deg,#ea9ab215,#24132427)}
