@@ -1,3 +1,5 @@
+import {loadMoves,project,sample} from './distance.mjs';
+import {forecastArchiveState} from '../forecast-archive.mjs';
 import {clock, earlierRows, priceSide, studyMethod} from './model.mjs';
 import {loadBoxStudy} from './card.mjs?v=box-chart-1';
 import {bboxScenario, chartRanges, chartScenario, closingCases, minimumPrinted, rememberChartCloses} from './chart-scenario.mjs?v=known-range-1';
@@ -179,6 +181,7 @@ export function mountPriceChart(market, readBBox, onCandleChange) {
       (measured?'observed ':manual?'assuming ':'assuming the minimum ')+pc(value)+' AVR printed · '+hold.n+' earlier dates' : 'Too few earlier dates.';
   }
 
+  let movePool=null,moveKey='',movePending=false,moveRetry=0;
   function render() {
     if (!ctx || !points.length) return;
     const {minute:start,endMinute:end}=ctx.window;
@@ -209,9 +212,15 @@ export function mountPriceChart(market, readBBox, onCandleChange) {
     else condition='First-breach history unrestricted.';
     if (route.value!=='any') condition+=' '+route.selectedOptions[0].textContent+'.';
     if (sc.known) condition+=' Also '+sideText[sc.known.side]+' at '+clock(sc.known.time)+' NY.';
-    condition+=' Box-end matches use the selected price zone.';
+    const direct=route.value==='any' && breach.value==='auto';
+    if(direct)condition='Box-end odds use time and AVR distance. Manual path filters switch to the earlier scenario study.';
+    else condition+=' Box-end matches use the selected price zone · 2022–Oct 2026.';
     field('condition').textContent=condition;
     if(t===end) cell.textContent='Window-end price '+sideText[side]+'.';
+    else if(direct && (t!==start||!chosen||Math.abs(p-ctx.record.snapshot.reference_price)<=1e-8)){
+      const result=project(movePool,t,p,ctx.record.snapshot.avr,ctx.bounds).at(-1);
+      cell.textContent=result?'Outside '+pc(1-result.inside/result.n)+' · above '+pc(result.above/result.n)+' · inside '+pc(result.inside/result.n)+' · below '+pc(result.below/result.n)+' · '+result.n+' windows':movePending?'Reading earlier dates…':'Distance estimate unavailable.';
+    }
     else if(sc.ambiguous) cell.textContent='Both edges broke in the same candle. First side unknown.';
     else if(sc.at>t) cell.textContent='Select a time at or after the assumed first breach.';
     else if(t===start && chosen && Math.abs(p-ctx.record.snapshot.reference_price)>1e-8) cell.textContent='The decision open is fixed.';
@@ -230,12 +239,21 @@ export function mountPriceChart(market, readBBox, onCandleChange) {
     const valid=[b?.lower,open,b?.upper].every(Number.isFinite) && b.lower<=open && open<=b.upper && b.lower<b.upper;
     if (!valid) {
       reader.refresh(null);
-      ctx=null; scope='';runKey='';++researchRun;++bboxRun;lastBbox='';points=[];plotKey='';content.hidden=true;latest.hidden=true;
+      ctx=null; scope='';movePool=null;moveKey='';movePending=false;runKey='';++researchRun;++bboxRun;lastBbox='';points=[];plotKey='';content.hidden=true;latest.hidden=true;
       for(const key of ['date','cutoff','upper','lower','open'])delete root.dataset[key];
       meta.textContent='Waiting for a verified '+market+' SessionPath box.'; return;
     }
     ctx=data;
     const {date,record,window:{minute:start,endMinute:end,cutoff},replay}=data;
+    const archive=forecastArchiveState(),lookup=[market,start,date,archive.start,archive.status].join('/');
+    if(lookup!==moveKey || (moveRetry && Date.now()>=moveRetry)){
+      moveKey=lookup;movePool=null;movePending=true;moveRetry=0;
+      void loadMoves(market,start).then(data=>{
+        if(moveKey===lookup && archive.status==='ready')movePool=sample(data,archive.start,date);
+      }).catch(()=>{if(moveKey===lookup)moveRetry=Date.now()+15000;}).finally(()=>{
+        if(moveKey===lookup){movePending=false;render();}
+      });
+    }
     const fileScope=[date,record.contract,cutoff,replay].join('|');
     if(fileScope!==importScope){importScope=fileScope;imported=null;field('import-status').textContent='Files stay on this device.';}
     reader.refresh(data);

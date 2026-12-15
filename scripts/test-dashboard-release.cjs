@@ -486,6 +486,11 @@ async function checkNyExtensions(page, market, path) {
 async function checkBoxEnd(page,market) {
   const section=page.locator('.followup-reading').filter({has:page.getByRole('heading',{name:'Inside or outside',exact:true})});
   const touchAlert=page.locator('#research-followup .box-ud75-alert');
+  const outlook=section.locator('.sp-distance');
+  await outlook.locator('.sp-distance-sample[data-archive="2022"]').waitFor();
+  assert.equal(await outlook.locator('.sp-distance-grid').count(),2);
+  assert.equal(await outlook.locator('.sp-distance-grid').first().locator('tbody tr').count(),3);
+  await section.locator('.sp-legacy-close>summary').click();
   await section.getByText('Window-open odds',{exact:true}).waitFor();
   assert.ok(await touchAlert.isHidden());
   const rate=section.locator('.research-stat').filter({has:page.getByText('Close outside either edge',{exact:true})});
@@ -526,6 +531,11 @@ async function checkBoxEnd(page,market) {
     last_price:frozen.reference_price,snapshots,range_expansion:{'05:00':[printed+.03,printed+.06,printed+.09]}
   });
   await section.getByText('Upper first breach · closed outside at 05:35',{exact:true}).waitFor();
+  await outlook.locator('.sp-distance-head[data-time="395"]').waitFor();
+  await outlook.locator('.sp-distance-events').filter({hasText:/05:30.*Upper 75%/}).waitFor();
+  assert.match(await outlook.innerText(),/First close above/);
+  await outlook.locator('.sp-distance-trail svg').press('End');
+  assert.match(await outlook.locator('.sp-distance-caption').innerText(),/06:35 NY/);
   const pending=page.locator('.pending-continuation');
   await pending.locator('[data-side="H"][data-result="reached"]').filter({hasText:/05:35 NY/}).waitFor({timeout:9000});
   await pending.locator('[data-side="L"][data-result="pending"]').filter({hasText:/Next 30 min/}).waitFor({timeout:9000});
@@ -841,6 +851,7 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
     assert.equal(await archive.inputValue(),'2022');
     await card.locator('.session-board-volatility').filter({hasText:/recent range/}).waitFor();
     await archive.selectOption('2016');
+    await page.locator('.sp-distance-sample[data-archive="2016"]').filter({hasText:/2016-/}).waitFor();
     await card.locator('.session-board-match-count').filter({hasText:/[1-9]\d* before 2022/}).waitFor();
     await copy.click();
     const expanded = (await page.evaluate(()=>navigator.clipboard.readText())).trim().split('|');
@@ -848,6 +859,7 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
     assert.equal(expanded[10],code[10]);
     assert.notDeepEqual(expanded,code);
     await archive.selectOption('2022');
+    await page.locator('.sp-distance-sample[data-archive="2022"]').filter({hasText:/2022-/}).waitFor();
     await card.locator('.session-board-match-count').filter({hasNotText:'before 2022'}).waitFor();
     await copy.click();
     assert.deepEqual((await page.evaluate(()=>navigator.clipboard.readText())).trim().split('|'),code);

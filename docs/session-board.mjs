@@ -5,9 +5,9 @@ import { mountFeedWatermark } from './board-feed-watermark.mjs?v=news-ticker-202
 import { cancelForecastTextMotion, revealForecastText } from './forecast-text-motion.mjs?v=market-row-20261118';
 import { createSavedCheckpointReader } from './saved-forecast-checkpoints.mjs?v=candle-lookback-20261127';
 import { archivedResearchBar, contractSymbol } from './followup-observations.mjs?v=2';
-import { mountSessionFollowup } from './session-followup.mjs?v=continuation-1';
+import { mountSessionFollowup } from './session-followup.mjs?v=distance-1';
 import { mountRemainingExpansion } from './range-expansion/panel.mjs?v=box-chart-1';
-import { mountPriceChart } from './box-close/price-chart.mjs?v=continuation-1';
+import { mountPriceChart } from './box-close/price-chart.mjs?v=distance-1';
 import { mountNextWindowPreview, nextWindowInputs } from './next-window-preview.mjs';
 import { mountLondonReminder } from './london-range-reminder.mjs';
 
