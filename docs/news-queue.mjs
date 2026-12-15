@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'sessionpath-news-unread-v1';
+const STORAGE_KEY = 'sessionpath-news-unread-v2';
 
 export function mountUnreadNews({toast, heading, summary, detail, trigger, unreadButton, newsTime, textFor, sourceNames, safeUrl, onEmpty}) {
   const items = new Map();
@@ -39,7 +39,7 @@ export function mountUnreadNews({toast, heading, summary, detail, trigger, unrea
       receivedAt: item.receivedAt,
       author: typeof author === 'string' && /^[a-z0-9_]{1,15}$/i.test(author) ? author : '',
       markets: Array.isArray(item.markets) ? item.markets.filter(market => ['CL', 'NQ', 'ES', 'GC'].includes(market)) : [],
-      rationale: String(item.analysis?.rationale ?? item.rationale ?? '').slice(0, 350),
+      rationale: String(item.impact ?? item.rationale ?? '').slice(0, 1600),
       event: String(item.analysis?.event_type ?? item.event ?? '').slice(0, 90)
     };
   }
@@ -111,7 +111,7 @@ export function mountUnreadNews({toast, heading, summary, detail, trigger, unrea
     unreadButton.textContent = 'Unread · ' + count;
     unreadButton.hidden = count === 0;
     if (testing) return;
-    heading.textContent = 'News alerts';
+    heading.textContent = 'Breaking news';
     summary.textContent = count === 1 ? '1 unread headline' : count + ' unread headlines';
     detail.textContent = '';
     controls.hidden = list.hidden = count === 0;
@@ -159,5 +159,11 @@ export function mountUnreadNews({toast, heading, summary, detail, trigger, unrea
     render();
   }
   render();
-  return {enqueue, discard, test, show, hasUnread: () => items.size > 0};
+  function impact(id, text) {
+    const item = items.get(id);
+    if (!item || item.rationale === text) return;
+    items.set(id, {...item,rationale:text});
+    save(); render();
+  }
+  return {enqueue, discard, test, show, impact, hasUnread: () => items.size > 0};
 }

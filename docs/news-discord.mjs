@@ -1,5 +1,5 @@
 import {financialJuiceMacro} from './financialjuice-macro.mjs?v=discord-macro-20261203';
-import {classifyNews,cleanNewsText,normalizeNewsDate,safeNewsURL} from './news-feed.mjs?v=discord-topics-20261023';
+import {classifyNews,cleanNewsText,normalizeNewsDate,safeNewsURL} from './news-feed.mjs?v=brief-20261215';
 import {analyzeNews} from './news-analysis.mjs?v=discord-macro-20261203';
 import {connectPrivateNews} from './news-discord-client.mjs?v=discord-recovery-20261030';
 export {discordConnectionView} from './news-discord-client.mjs?v=discord-recovery-20261030';

@@ -1,12 +1,12 @@
-import {dotSource,officialSource,dotItems} from './dot-news.mjs?v=official-news-20261124';
+import {dotSource,officialSource,dotItems} from './dot-news.mjs?v=brief-20261215';
 import {extraNewsCategories, analyzeNews} from './news-analysis.mjs?v=discord-topics-20261023';
 // Public publisher feeds only. No account, proxy, article body, or stored credentials.
 export const NEWS_SOURCES = Object.freeze([
   officialSource,
   dotSource,
   Object.freeze({id: 'financialjuice', name: 'FinancialJuice', paused:true, pauseReason:'Automatic requests paused while access is checked', pollMs: 60000, kind:'rss', hosts:['financialjuice.com','www.financialjuice.com'], url: 'https://www.financialjuice.com/feed.ashx?xy=rss'}),
-  Object.freeze({id: 'wallstreetcn', name: 'WallstreetCN · 华尔街见闻', pollMs: 15000, kind:'managed-wallstreet', hosts:['wallstreetcn.com','www.wallstreetcn.com','wallstcn.com','www.wallstcn.com'], url: 'https://sessionpath-official-news.jjj-jason2345.workers.dev/api/wallstreetcn'}),
-  Object.freeze({id:'cnbc',name:'CNBC · Top news',pollMs:30000,kind:'rss',hosts:['cnbc.com','www.cnbc.com'],url:'https://www.cnbc.com/id/100003114/device/rss/rss.html'}),
+  Object.freeze({id: 'wallstreetcn', name: 'WallstreetCN · 华尔街见闻', pollMs: 60000, kind:'managed-wallstreet', hosts:['wallstreetcn.com','www.wallstreetcn.com','wallstcn.com','www.wallstcn.com'], url: 'https://sessionpath-official-news.jjj-jason2345.workers.dev/api/wallstreetcn'}),
+  Object.freeze({id:'cnbc',name:'CNBC · Top news',pollMs:60000,kind:'rss',hosts:['cnbc.com','www.cnbc.com'],url:'https://www.cnbc.com/id/100003114/device/rss/rss.html'}),
   Object.freeze({id:'abcnews',name:'ABC News · World',pollMs:60000,kind:'rss',retentionMs:7*86400000,hosts:['abcnews.go.com','abcnews.com','www.abcnews.com'],url:'https://abcnews.com/abcnews/internationalheadlines'})
 ]);
 
@@ -84,7 +84,7 @@ export function normalizeRSSRecords(records, {now = Date.now(), source = 'financ
     const url = safeNewsURL(record.link, source);
     const publishedAt = normalizeNewsDate(record.pubDate, now);
     const categories = classifyNews(title);
-    if (!title || !url || !publishedAt || !categories.length || source === 'abcnews' && (!cleanNewsText(record.title) || Date.parse(publishedAt) < now - 7*86400000)) return [];
+    if (!title || !url || !publishedAt || source === 'abcnews' && (!cleanNewsText(record.title) || Date.parse(publishedAt) < now - 7*86400000)) return [];
     return [{id: `${source}:${record.guid || url}`, source, title, url, publishedAt, categories, raw_text:title, receivedAt:new Date(now).toISOString(), analysis:analyzeNews({title,categories,publishedAt,url,source},{now})}];
   });
 }
@@ -110,7 +110,7 @@ export function normalizeWallstreetCN(payload, {now = Date.now()} = {}) {
     const url = safeNewsURL(record.uri || fallbackURL, 'wallstreetcn');
     const publishedAt = normalizeNewsDate(record.display_time, now);
     const categories = classifyNews(title);
-    if (!title || !url || !publishedAt || !categories.length) return [];
+    if (!title || !url || !publishedAt) return [];
     return [{id: `wallstreetcn:${record.id || url}`, source: 'wallstreetcn', title, url, publishedAt, categories, raw_text: title, receivedAt: new Date(now).toISOString(), analysis: analyzeNews({title, categories, publishedAt, url, source: 'wallstreetcn'}, {now})}];
   });
 }
@@ -127,7 +127,7 @@ export function dedupeNews(items) {
 
 export function filterNews(items, {topic = 'all', source = 'all', search = ''} = {}) {
   const query = String(search).trim().toLocaleLowerCase();
-  return items.filter(item => item.categories?.length && (topic === 'all' || item.categories.includes(topic)) && (source === 'all' || item.source === source) && (!query || item.title.toLocaleLowerCase().includes(query)));
+  return items.filter(item => (topic === 'all' || item.categories.includes(topic)) && (source === 'all' || item.source === source) && (!query || item.title.toLocaleLowerCase().includes(query)));
 }
 
 export function formatNewsTime(date) {
@@ -138,7 +138,7 @@ export function formatNewsTime(date) {
 
 function abortError(message = 'Request cancelled.') { const error = new Error(message); error.name = 'AbortError'; return error; }
 
-export async function loadNewsSource(source, {signal, fetchImpl = globalThis.fetch, now = Date.now, timeoutMs = 8000, parseXML} = {}) {
+export async function loadNewsSource(source, {signal, fetchImpl = globalThis.fetch, now = Date.now, timeoutMs = 8000, parseXML, readRSS = parseNewsRSS} = {}) {
   if (!NEWS_SOURCES.some(entry => entry.id === source?.id && entry.url === source?.url)) throw Error('Unknown news source.');
   let retryAfterMs = null, wallstreetMode = null;
   const controller = new AbortController();
@@ -150,7 +150,7 @@ export async function loadNewsSource(source, {signal, fetchImpl = globalThis.fet
   timer = setTimeout(() => { controller.abort(); rejectStopped(abortError('The publisher did not respond in time.')); }, timeoutMs);
   try {
     const read = async () => {
-      const url = source.kind==='dot' ? source.url+'?slot='+Math.floor(now()/45000) : source.url;
+      const url = source.kind==='dot' ? source.url+'?slot='+Math.floor(now()/60000) : source.url;
       const response = await fetchImpl(url, {signal: controller.signal, credentials: 'omit', mode: 'cors', cache: 'no-store', referrerPolicy: 'no-referrer', headers: {Accept: source.kind === 'rss' ? 'application/rss+xml, application/xml, text/xml' : 'application/json'}});
       if (!response.ok) {
         if ([429,503].includes(response.status)) { const retry = response.headers?.get?.('retry-after'); if (retry) { const milliseconds = /^\d+(?:\.\d+)?$/.test(retry) ? Number(retry)*1000 : Date.parse(retry)-now(); if (Number.isFinite(milliseconds) && milliseconds>0) retryAfterMs=Math.min(milliseconds,3600000); } }
@@ -159,7 +159,7 @@ export async function loadNewsSource(source, {signal, fetchImpl = globalThis.fet
       const text = await response.text();
       if (text.length > 2 * 1024 * 1024) throw Error('The publisher’s feed is unexpectedly large.');
       if (controller.signal.aborted) throw abortError();
-      if (source.kind === 'rss') return parseNewsRSS(text, {now: now(), parseXML, source:source.id});
+      if (source.kind === 'rss') return readRSS(text, {now: now(), parseXML, source:source.id});
       let json; try { json = JSON.parse(text); } catch { throw Error('The publisher returned invalid JSON.'); }
       if (source.kind==='dot'||source.kind==='verified') return dotItems(json,now(),analyzeNews,source);
       if (source.kind === 'managed-wallstreet') {

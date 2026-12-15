@@ -1,4 +1,4 @@
-import {safeNewsURL, newsURLKey, NEWS_SOURCES} from './news-feed.mjs?v=wallstreet-recovery-20261125';
+import {safeNewsURL, newsURLKey, NEWS_SOURCES} from './news-feed.mjs?v=brief-20261215';
 
 export const NEWS_ALERT_MAX_AGE_MS = 10 * 60_000;
 export const NEWS_ALERT_MAX_SEEN = 600;
@@ -33,8 +33,6 @@ function validSeenEntry(value, now) {
 
 function seenForItem(item, now) {
   if (!item || !Array.isArray(item.categories)) return null;
-  const discord = item.source === 'financialjuice' && item.transport === 'discord';
-  if (!discord && !item.categories.some(category => ['oil', 'geopolitics', 'indices', 'trump', 'macro', 'rates', 'gold'].includes(category))) return null;
   return validSeenEntry({...item, titleKey: item.title, priority: item.analysis?.priority}, now);
 }
 
@@ -75,7 +73,7 @@ export function serializeNewsAlertState(state, {now = Date.now()} = {}) {
 }
 
 /** Process the raw loadNews() result before adding retained rows or UI filters.
- * All received relevant items are marked seen. Apply filterNews(newItems, filters)
+ * All validated items are marked seen. Apply filterNews(newItems, filters)
  * only to the returned newItems, so changing filters never replays old alerts.
  * Same-second new IDs remain eligible; older-than-watermark and >10-minute-old
  * recovery headlines stay silent. No DOM, audio, storage, or input mutation.
@@ -115,7 +113,7 @@ export function collectNewsAlerts(state, feed, {now = Date.now(), maxAgeMs = NEW
       // Grok can verify a new story after a later post has already been shown.
       const grok = id === 'grok';
       const stamp = Date.parse(grok ? dateValue(item.receivedAt, now) : entry.publishedAt);
-      const isNew = grok || !baseline && (revised || !previousWatermark || entry.publishedAt >= previousWatermark);
+      const isNew = grok || !baseline && (revised || !previousWatermark || entry.publishedAt >= previousWatermark || stamp >= now - age);
       if (isNew && !known && (stamp >= now - age || !grok && revised && item.analysis?.is_correction) &&
           (includeContext || !item.analysis || ['P1','P2'].includes(item.analysis.priority))) newItems.push(item);
       ids.add(key); urls.add(entry.url); titles.add(entry.titleKey);

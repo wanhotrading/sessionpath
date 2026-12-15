@@ -13,16 +13,15 @@ const newsDomains = new Map([
 const officialAccounts = new Set(['eiagov','opecsecretariat','uk_mto','centcom','federalreserve','bls_gov','bea_news','censusbureau','ustreasury','ustraderep','whitehouse','potus','realdonaldtrump']);
 const newsAccounts = new Map([['reuters','Reuters'],['reutersbiz','Reuters'],['ap','AP'],['afp','AFP'],['business','Bloomberg'],['markets','Bloomberg'],['cnbc','CNBC']]);
 const marketNames = ['CL','NQ','ES','GC'];
-const topics = ['oil','shipping','geopolitics','fed','macro','sanctions','policy'];
 const hostnames = [...officialDomains.keys(), ...newsDomains.keys()];
 const DAY=86400000;
 export const dotSource = Object.freeze({
-  id:'dot', name:'Dot · Breaking news', kind:'dot', pollMs:45000,
+  id:'dot', name:'Dot · Breaking news', kind:'dot', pollMs:60000,
   hosts:['x.com', 'truthsocial.com', ...hostnames, ...hostnames.map(host=>'www.'+host)],
   url:'https://raw.githubusercontent.com/wanhotrading/sessionpath/dot-news/news/dot-feed.json',
 });
 export const officialSource = Object.freeze({
-  id:'official', name:'Official releases', kind:'verified', pollMs:15000,
+  id:'official', name:'Official releases', kind:'verified', pollMs:60000,
   hosts:['www.federalreserve.gov','www.bea.gov','bea.gov','apps.bea.gov','www.eia.gov'],
   url:'https://sessionpath-official-news.jjj-jason2345.workers.dev/api/news',
 });
@@ -61,7 +60,7 @@ export function dotItems(payload, now, analyze, config = dotSource) {
   if(now-checked>(direct ? 6*60000 : 2*3600000))throw Error(config.name+' scan overdue');
   return payload.items.flatMap(event=>{
     if(typeof event?.eventKey!=='string'||!/^[a-z0-9][a-z0-9-]{5,119}$/u.test(event.eventKey)||
-       !topics.includes(event.topic)||!['new','update','correction'].includes(event.kind)||
+       typeof event.topic!=='string'||!['new','update','correction'].includes(event.kind)||
        !Array.isArray(event.markets)||event.markets.length<1||event.markets.length>4||
        event.markets.some(m=>!marketNames.includes(m))||!Array.isArray(event.evidence)||event.evidence.length>4)return [];
     const title=clean(event.headline,180),why=clean(event.why,350),stamp=dated(event.publishedAt);
@@ -77,7 +76,6 @@ export function dotItems(payload, now, analyze, config = dotSource) {
     if(event.topic==='policy')categories.add('trump');
     if(markets.some(m=>['NQ','ES'].includes(m)))categories.add('indices');
     if(markets.includes('GC'))categories.add('gold');
-    if(!categories.size)return [];
     const prefix=event.kind==='new'?'':event.kind==='update'?'Update · ':'Correction · ';
     const item={id:config.id+':'+event.eventKey, source:config.id, title:prefix+title, raw_text:title, url:proof.find(e=>e.official)?.url||proof[0].url,
       publishedAt:new Date(stamp).toISOString(), receivedAt:new Date(checked).toISOString(),

@@ -680,20 +680,19 @@ async function checkDiscordMacro(page, market) {
   await page.getByRole('button', {name:'News', exact:true}).click();
   const unclassified = desk.getByRole('link', {name:discordUnclassifiedTitle, exact:true});
   await desk.getByRole('link', {name:discordMacroTitles[0], exact:true}).waitFor();
-  assert.equal(await unclassified.count(), 0);
+  // An unclassified FinancialJuice message used to be deliberately hidden.
+  // All verified headlines must now appear by default on every market.
+  await unclassified.waitFor({timeout:10000});
   await desk.getByRole('combobox', {name:'Source', exact:true}).selectOption('financialjuice');
   await unclassified.waitFor();
-  await desk.getByRole('button', {name:'Macro', exact:true}).click();
-  assert.equal(await unclassified.count(), 0);
   for (const title of discordMacroTitles) {
     await desk.getByRole('link', {name:title, exact:true}).waitFor({timeout:10000});
   }
   assert.equal(await desk.locator('.news-category-macro').count(), discordMacroTitles.length, market);
-  const indices = desk.getByRole('button', {name:'US indices', exact:true});
-  if (await indices.count()) {
-    await indices.click();
-    assert.equal(await desk.getByRole('link', {name:discordMacroTitles[0], exact:true}).count(), 0);
-  }
+  await desk.getByRole('searchbox').fill('audio');
+  assert.equal(await desk.locator('.news-headline').count(),1);
+  await desk.getByRole('searchbox').fill('');
+  assert.equal(await desk.locator('.news-headline').count(),discordMacroTitles.length+1);
   await page.keyboard.press('Escape');
   await desk.waitFor({state:'hidden'});
 }

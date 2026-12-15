@@ -19,7 +19,7 @@ class RequestFailure extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
 }
 
-async function boundedText(body, limit) {
+export async function boundedText(body, limit) {
   if (!body) return '';
   const reader = body.getReader();
   const chunks = [];
