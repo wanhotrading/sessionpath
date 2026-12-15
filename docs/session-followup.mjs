@@ -1,5 +1,6 @@
 import {rankFollowup} from './followup-percentiles.mjs';
 import {mountContinuation} from './continuation/panel.mjs';
+import {mountDistance} from './box-close/outlook.mjs';
 import {mountBoxClose} from './box-close/card.mjs?v=box-chart-1';
 import {completedEndpointClose, firstCompletedBreach} from './followup-observations.mjs?v=3';
 
@@ -75,8 +76,12 @@ export function mountSessionFollowup(host, {market, loadResearch, historyURL, on
   const touchAlert=element('p','box-ud75-alert');
   touchAlert.hidden=true;
   touchAlert.setAttribute('role','status');
-  const boxClose = mountBoxClose(closing.detail, market, undefined, touchAlert);
-  host.append(element('h2', '', 'Continuation & first breach'), live.root, endpoint.root, breach.root, touchAlert, closing.root);
+  const distance=element('div','sp-distance'),legacy=element('details','sp-legacy-close'),history=element('div');
+  legacy.append(element('summary','','Historical scenarios · 2022–Oct 2026'), touchAlert, history);
+  closing.detail.append(distance,legacy);
+  const updateDistance=mountDistance(distance,market);
+  const boxClose = mountBoxClose(history, market, undefined, touchAlert);
+  host.append(element('h2', '', 'Continuation & first breach'), live.root, endpoint.root, breach.root, closing.root);
   let research, revision = 0;
   const readings = new Map();
 
@@ -115,6 +120,7 @@ export function mountSessionFollowup(host, {market, loadResearch, historyURL, on
     const {date, window, record, bounds, priorBounds, through, remoteThrough, barAt, exactClose, replay} = context;
     const run = ++revision;
     boxClose.begin(context);
+    void updateDistance(context,null,true);
     endpoint.root.hidden=window?.minute===180;
     if (!record) {
       void live.update(context);
@@ -131,6 +137,7 @@ export function mountSessionFollowup(host, {market, loadResearch, historyURL, on
         bounds:{...bounds,open:record.snapshot.reference_price},barAt});
     if (run !== revision) return;
     onSignal?.(context,signal);
+    void updateDistance(context,signal);
     void boxClose.update(context, signal);
     const canReadEndpoint = minute > 180 && Number.isFinite(close) && priorBounds;
     const canReadBreach = signal?.status === 'breach';

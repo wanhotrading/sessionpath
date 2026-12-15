@@ -1,0 +1,30 @@
+.sp-distance{font-variant-numeric:tabular-nums;margin:8px 0 12px;min-width:0}
+.sp-distance-head{color:#a9f1e3;font-size:13px;font-weight:650}
+.sp-distance-sample{margin-top:3px}
+.sp-distance h4{font-size:13px;line-height:1.35;margin:14px 0 6px;color:#f1f4ff}
+.sp-distance .sp-distance-delay{color:#ffd499}
+.sp-distance .sp-distance-grid{margin:0;width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;border:1px solid #c4d8ff38;border-radius:12px;overflow:hidden;background:#0a112844;font-size:13px}
+.sp-distance-grid th,.sp-distance-grid td{font-family:inherit;letter-spacing:normal;text-transform:none;background:transparent;position:static;width:auto;white-space:normal;color:#f3f5ff;font-weight:550;padding:6px 2px;line-height:1.25;text-align:center;border:0}
+.sp-distance-grid thead th,.sp-distance-grid small{font-size:11px;color:#c6d2ea;font-weight:450}
+.sp-distance-grid small{display:block;margin-top:1px}
+.sp-distance-grid tr>*:first-child{width:23%;padding-left:9px;text-align:left}
+.sp-distance-grid tbody tr>*{border-top:1px solid #eef5ff1a}
+.sp-distance-grid tbody th{font-size:12px}
+.sp-distance-grid [data-horizon=end]{background:#9882ed1a}
+.sp-distance-grid [data-horizon=end] td{font-weight:750}
+.sp-distance-grid td:nth-child(2){color:#7ce4ce}
+.sp-distance-grid td:nth-child(3){color:#d6c4ff}
+.sp-distance-grid td:nth-child(4){color:#ffb1b9}
+.sp-distance-grid td:nth-child(5){color:#b1d5ff}
+.sp-distance-events{display:flex;gap:5px;flex-wrap:wrap;margin:9px 0}
+.sp-distance-events span{padding:4px 7px;border:1px solid #e2e8fc33;border-radius:8px;font-size:11px;color:#e8ebf8}
+.sp-distance-trail svg{display:block;width:100%;height:82px;touch-action:pan-y;cursor:crosshair}
+.sp-distance-caption,.sp-distance-trail small{font-size:11px;color:#d6e2fd;margin:4px 0}
+.sp-distance-how,.sp-legacy-close{font-size:12px;margin:10px 0}
+.sp-legacy-close>summary,.sp-distance-how>summary{cursor:pointer;color:#c6d2ea}
+@media(max-width:580px){
+.sp-distance .sp-distance-grid{font-size:11px}
+.sp-distance-grid thead th,.sp-distance-grid small{font-size:10px}
+.sp-distance-grid tr>*:first-child{padding-left:5px}
+.sp-distance-grid tbody th{font-size:11px}
+}
