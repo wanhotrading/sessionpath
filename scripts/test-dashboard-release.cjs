@@ -782,6 +782,43 @@ async function checkCandleChart(page,chart,market,open) {
     assert.equal(requests,1);
   } finally {await page.unroute(pattern);}
 }
+async function checkCotPanel(page, market) {
+  const packet = JSON.parse(await readFile(resolve('docs/data/cot/cot-positioning.json'), 'utf8'));
+  const snapshot = packet.markets[market];
+  const dialog = page.getByRole('dialog', {name:'Positioning bias'});
+  await page.getByRole('button', {name:'Open tools', exact:true}).click();
+  await page.getByRole('button', {name:'Open COT bias', exact:true}).click();
+  await dialog.locator('.cot-panel-status').filter({hasText:new RegExp('^' + market + ' · Positions as of')}).waitFor();
+  assert.equal(await dialog.locator('.cot-participant').count(), 5);
+  await dialog.locator('.cot-open-interest .cot-rank').filter({hasText:/^P\d/}).waitFor();
+  assert.equal(await dialog.locator('.cot-rank-legend .cot-rank').count(), 5);
+  assert.ok(await dialog.locator('.cot-ratio-grid .cot-rank').first().isVisible());
+  await dialog.locator('.cot-participant-details summary').first().click();
+  assert.ok(await dialog.getByText('Flow rank · 52 reports', {exact:true}).first().isVisible());
+  const link = dialog.getByRole('link', {name:/Download .* history/});
+  const url = new URL(await link.getAttribute('href'));
+  assert.equal(url.searchParams.get('v'), snapshot.snapshotDate);
+  assert.equal(url.pathname.split('/').at(-1), packet.historyWorkbooks[market]);
+  const download = await page.request.get(url.href);
+  assert.ok(download.ok());
+  assert.equal((await download.body()).subarray(0, 4).toString('hex'), '504b0304');
+  if (market !== 'CL') {
+    const other = market === 'NQ' ? 'ES' : 'NQ';
+    await dialog.locator(`button[data-cot-market="${other}"]`).click();
+    assert.match(await dialog.locator('.cot-panel-status').innerText(), new RegExp('^' + other + ' ·'));
+    assert.equal(await link.getAttribute('href'), url.href);
+  }
+  await page.route('**/data/cot/cot-positioning.json', route => route.abort());
+  try {
+    await dialog.getByRole('button', {name:'Reload snapshot'}).click();
+    await dialog.getByText(/Reload failed; showing the saved snapshot/).waitFor();
+    assert.ok(await link.isVisible());
+  } finally { await page.unroute('**/data/cot/cot-positioning.json'); }
+  await dialog.getByRole('button', {name:'Close positioning bias'}).click();
+  await page.getByRole('button', {name:'Close tools', exact:true}).click();
+  console.log(market + ' COT percentiles, workbook and saved-snapshot fallback verified.');
+}
+
 async function checkMarket(browser,[market,path,open,avr,prefix]){
   const context=await browser.newContext({timezoneId:'America/New_York',permissions:['clipboard-read','clipboard-write']});
   try {
@@ -874,6 +911,7 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
     }
     await checkNextWindowPreview(page,market);
     await checkLondonReminder(page,market);
+    if(market!=='GC') await checkCotPanel(page,market);
     await checkNyExtensions(page,market,path);
     if(market==='NQ') await checkRestoredNQArchive(context);
   } finally {await context.close();}

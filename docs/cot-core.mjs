@@ -17,6 +17,8 @@ export const COT_PARTICIPANTS = {
 };
 
 const DAY = 86400000;
+// The first Monday snapshot under the CFTC's twice-weekly schedule.
+const SEMIWEEKLY_START = '2026-12-14';
 const ratio = (value, denominator) => Number.isFinite(value) && denominator > 0 ? 100 * value / denominator : null;
 const difference = (a, b) => Number.isFinite(a) && Number.isFinite(b) ? a - b : null;
 const daysBetween = (a, b) => (Date.parse(a) - Date.parse(b)) / DAY;
@@ -59,17 +61,32 @@ function compatibleWindow(rows, index, weeks) {
   return earlier;
 }
 
+function previousReport(rows, index) {
+  const current = rows[index];
+  if (current.date < SEMIWEEKLY_START) return compatibleWindow(rows, index, 1);
+  const previous = rows[index - 1];
+  return previous && daysBetween(current.date, previous.date) <= 8 ? previous : null;
+}
+
 function rowFlow(rows, index, id) {
-  const previous = compatibleWindow(rows, index, 1);
+  const previous = previousReport(rows, index);
   return previous && previous.participants[id] ? ratio(net(rows[index].participants[id]) - net(previous.participants[id]), previous.openInterest) : null;
 }
 
 function referenceContext(rows, index, id, window) {
   const prior = rows.slice(Math.max(0, index - window), index);
   const positions = prior.map(row => row.participants[id] ? ratio(net(row.participants[id]), row.openInterest) : null).filter(Number.isFinite);
-  const flows = prior.map((_, offset) => rowFlow(rows, Math.max(0, index - window) + offset, id)).filter(Number.isFinite);
   const current = rows[index];
   const currentFlow = rowFlow(rows, index, id);
+  const flows = [];
+  const semiweekly = current.date >= SEMIWEEKLY_START;
+  const gap = index ? daysBetween(current.date, rows[index - 1].date) : null;
+  const lowerBound = semiweekly ? 1 : Math.max(1, index - window);
+  for (let i = index - 1; i >= lowerBound && flows.length < window; i--) {
+    if (semiweekly && (rows[i].date < SEMIWEEKLY_START || daysBetween(rows[i].date, rows[i - 1].date) !== gap)) continue;
+    const flow = rowFlow(rows, i, id);
+    if (Number.isFinite(flow)) flows.push(flow);
+  }
   return {
     n: positions.length, flowN: flows.length, fullWindow: positions.length === window && flows.length === window,
     netPercentile: positions.length === window ? empiricalPercentile(ratio(net(current.participants[id]), current.openInterest), positions) : null,
@@ -120,12 +137,15 @@ function assessBias(instrument, participants, oi) {
   if (instrument === 'CL') {
     const p = find('managed');
     const sign = Math.sign(p.weekly.net ?? 0);
-    const label = sign < 0 ? 'Managed money weakened' : sign > 0 ? 'Managed money strengthened' : 'Managed money unchanged';
+    const previousNet = p.net - p.weekly.net;
+    const crossed = p.net && Math.sign(p.net) !== Math.sign(previousNet);
+    const label = crossed ? `Managed money turned ${p.net < 0 ? 'net short' : 'net long'}`
+      : sign < 0 ? 'Managed money weakened' : sign > 0 ? 'Managed money strengthened' : 'Managed money unchanged';
     return {
       label, direction: sign < 0 ? 'bearish' : sign > 0 ? 'bullish' : 'neutral',
       summary: `${label}, ${sign < 0 ? 'reducing' : sign > 0 ? 'adding' : 'with no change to'} net exposure${sign ? ` by ${pctText(p.weekly.flowPctPrevOI)}` : ''}. ${p.mechanism}`,
       evidence: [
-        `${p.net >= 0 ? 'Still net long' : 'Still net short'}: ${Math.abs(p.net).toLocaleString('en-US')} contracts (${p.netPctOI.toFixed(2)}% of OI).`,
+        `Net position ${p.net.toLocaleString('en-US')} contracts (${p.netPctOI.toFixed(2)}% of OI).`,
         Number.isFinite(oi.change) && Number.isFinite(oi.changePct) ? `Open interest ${oi.change >= 0 ? 'increased' : 'decreased'} ${Math.abs(oi.change).toLocaleString('en-US')} (${Math.abs(oi.changePct).toFixed(2)}%). OI alone is not directional cash flow.` : 'Comparable weekly OI change unavailable.',
         `Two-week net change: ${p.flow2wPct === null ? 'unavailable' : p.flow2wPct.toFixed(2) + '% of its starting OI'}; four-week: ${p.flow4wPct === null ? 'unavailable' : p.flow4wPct.toFixed(2) + '% of its starting OI'}.`,
       ], limitations,
@@ -150,7 +170,7 @@ function assessBias(instrument, participants, oi) {
 
 export function computeMarket(input, metadata) {
   const rows = prepareRows(input), index = rows.length - 1, current = rows[index];
-  const previous = compatibleWindow(rows, index, 1);
+  const previous = previousReport(rows, index);
   const definitions = COT_PARTICIPANTS[metadata.instrument === 'CL' ? 'CL' : 'TFF'];
   for (const row of rows) for (const definition of definitions) if (!row.participants[definition.id]) throw new Error(`Missing participant ${definition.id}.`);
   const participants = definitions.map(definition => {
@@ -165,7 +185,8 @@ export function computeMarket(input, metadata) {
       flowPctPrevOI: rowFlow(rows, index, id),
     };
     const persistence = weeks => {
-      const earlier = compatibleWindow(rows, index, weeks);
+      const earlier = current.date < SEMIWEEKLY_START ? compatibleWindow(rows, index, weeks)
+        : rows.findLast(row => daysBetween(current.date, row.date) === 7 * weeks);
       return earlier ? ratio(net(p) - net(earlier.participants[id]), earlier.openInterest) : null;
     };
     return {

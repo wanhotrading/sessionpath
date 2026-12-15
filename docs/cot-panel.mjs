@@ -1,9 +1,17 @@
 import {instrument} from './instrument.mjs';
 
 const DATA_URL = new URL('./data/cot/cot-positioning.json', import.meta.url);
+const PAGE_MARKET = new URL(import.meta.url).searchParams.get('market');
 const MARKET_NAMES = {CL: 'Crude oil', NQ: 'Nasdaq-100', ES: 'S&P 500'};
 const integerFormat = new Intl.NumberFormat('en-US', {maximumFractionDigits: 0});
 const numberFormat = new Intl.NumberFormat('en-US', {maximumFractionDigits: 2});
+const RANKS = [
+  {type: 'very-low', name: 'Very low', range: '≤10', matches: value => value <= 10},
+  {type: 'low', name: 'Low', range: '>10–25', matches: value => value <= 25},
+  {type: 'middle', name: 'Middle', range: '>25–<75', matches: value => value < 75},
+  {type: 'high', name: 'High', range: '75–<90', matches: value => value < 90},
+  {type: 'very-high', name: 'Very high', range: '≥90', matches: () => true},
+];
 
 function node(tag, className, text) {
   const item = document.createElement(tag);
@@ -47,6 +55,40 @@ function metric(label, value, detail, className = '') {
 }
 function contextValue(context, key) { return context?.[key] || context?.[String(key)] || null; }
 
+function percentileLabel(value) {
+  if (!finite(value) || value < 0 || value > 100) return node('span', 'cot-rank-unavailable', 'Rank unavailable');
+  const band = RANKS.find(item => item.matches(value));
+  return node('span', `cot-rank cot-rank-${band.type}`, `P${numberFormat.format(value)} · ${band.name}`);
+}
+
+function percentileMetric(label, value, detail) {
+  const item = node('div', 'cot-metric');
+  item.append(node('span', 'cot-metric-label', label), percentileLabel(value));
+  if (detail) item.append(node('span', 'cot-metric-detail', detail));
+  return item;
+}
+
+function rankLegend() {
+  const legend = node('div', 'cot-rank-legend');
+  legend.append(node('span', 'cot-metric-label', 'Percentile bands'));
+  for (const band of RANKS) {
+    legend.append(node('span', `cot-rank cot-rank-${band.type}`, `${band.name} ${band.range}`));
+  }
+  return legend;
+}
+
+function historyDownload(packet, symbol, date) {
+  const file = packet.historyWorkbooks?.[symbol];
+  if (!file || !['ES_NQ_COT.xlsx', 'WTI_COT_Historical.xlsx'].includes(file)) return null;
+  const href = new URL(file, DATA_URL);
+  href.searchParams.set('v', date);
+  const label = symbol === 'CL' ? 'Download CL history (.xlsx)' : 'Download ES & NQ history (.xlsx)';
+  const link = node('a', 'cot-history-download', label);
+  link.href = href.href;
+  link.download = file.replace('.xlsx', `_${date}.xlsx`);
+  return link;
+}
+
 function participantCard(participant, unit = 'contracts') {
   const card = node('article', 'cot-participant');
   const title = node('div', 'cot-participant-heading');
@@ -69,15 +111,24 @@ function participantCard(participant, unit = 'contracts') {
   if (participant.mechanism) card.append(node('p', 'cot-mechanism', participant.mechanism));
 
   const ratios = node('div', 'cot-ratio-grid');
-  ratios.append(metric('Net / open interest', signed(participant.netPctOI, '%'), 'current report'), metric('Weekly net flow / prior OI', signed(participant.weekly?.flowPctPrevOI, '%'), 'change in net position', tone(participant.weekly?.flowPctPrevOI)));
+  const netMetric = metric('Net / open interest', signed(participant.netPctOI, '%'), '156-report rank');
+  const longContext = contextValue(participant.context, 156);
+  netMetric.append(percentileLabel(longContext?.netPercentile));
+  ratios.append(netMetric, metric('Net flow / prior OI', signed(participant.weekly?.flowPctPrevOI, '%'), 'change in net position', tone(participant.weekly?.flowPctPrevOI)));
   card.append(ratios);
 
   const detail = node('details', 'cot-participant-details');
   detail.append(node('summary', '', 'Crowding, longer flows & spreading'));
   const extra = node('div', 'cot-detail-grid');
   const shortContext = contextValue(participant.context, 52);
-  const longContext = contextValue(participant.context, 156);
-  extra.append(metric('Net-position rank · 52 weeks', percent(shortContext?.netPercentile), `${integer(shortContext?.n)} earlier reports`), metric('Net-position rank · 156 weeks', percent(longContext?.netPercentile), `${integer(longContext?.n)} earlier reports`), metric('Weekly flow rank · 52 weeks', percent(shortContext?.flowPercentile), 'signed net flow; high means more bullish'), metric('Weekly shift size · 156 weeks', percent(longContext?.absFlowPercentile), 'absolute flow size, either direction'), metric('2-week net flow / starting OI', signed(participant.flow2wPct, '%'), 'cumulative net-position change'), metric('4-week net flow / starting OI', signed(participant.flow4wPct, '%'), 'cumulative net-position change'));
+  extra.append(
+    percentileMetric('Net-position rank · 52 reports', shortContext?.netPercentile),
+    percentileMetric('Flow rank · 52 reports', shortContext?.flowPercentile, 'signed net flow'),
+    percentileMetric('Flow rank · 156 reports', longContext?.flowPercentile, 'signed net flow'),
+    percentileMetric('Flow size rank · 156 reports', longContext?.absFlowPercentile, 'absolute flow size, either direction'),
+    metric('2-week net flow / starting OI', signed(participant.flow2wPct, '%'), 'cumulative net-position change'),
+    metric('4-week net flow / starting OI', signed(participant.flow4wPct, '%'), 'cumulative net-position change'),
+  );
   if (finite(participant.spreading)) extra.append(metric('Spreading', integer(participant.spreading), `Weekly change ${signed(participant.weekly?.spreading)}`));
   if (finite(participant.grossLong)) extra.append(metric('Long including spreading', integer(participant.grossLong), `Weekly change ${signed(participant.weekly?.grossLong)}`));
   if (finite(participant.grossShort)) extra.append(metric('Short including spreading', integer(participant.grossShort), `Weekly change ${signed(participant.weekly?.grossShort)}`));
@@ -177,7 +228,8 @@ function relativeComparison(relative) {
 
 export function setupCotPanel() {
   if (document.getElementById('cot-positioning-dialog')) return;
-  const allowedMarkets = instrument.id === 'NQ' ? ['NQ', 'ES'] : ['CL'];
+  const equityMarket = PAGE_MARKET === 'ES' ? 'ES' : instrument.id;
+  const allowedMarkets = equityMarket === 'ES' ? ['ES', 'NQ'] : equityMarket === 'NQ' ? ['NQ', 'ES'] : ['CL'];
   let selectedMarket = allowedMarkets[0];
   let packet = null;
   let request = null;
@@ -192,7 +244,7 @@ export function setupCotPanel() {
   heading.append(node('div', 'eyebrow', 'SESSIONPATH / COT'));
   const title = node('h2', '', 'Positioning bias');
   title.id = 'cot-panel-title';
-  const description = node('p', 'cot-panel-description', 'Weekly futures positioning · a qualitative backdrop for your session.');
+  const description = node('p', 'cot-panel-description', 'Futures positioning · a qualitative backdrop for your session.');
   description.id = 'cot-panel-description';
   heading.append(title, description);
   const back = node('button', 'cot-close', '×');
@@ -236,10 +288,12 @@ export function setupCotPanel() {
       else status.textContent = 'This market’s positioning snapshot is unavailable. Please reload to try again.';
       return;
     }
-    status.textContent = `${selectedMarket} · Positions as of ${dateLabel(market.snapshotDate)}${market.previousDate ? ` · Weekly changes from ${dateLabel(market.previousDate)}` : ''}`;
+    status.textContent = `${selectedMarket} · Positions as of ${dateLabel(market.snapshotDate)}${market.previousDate ? ` · Compared with ${dateLabel(market.previousDate)}` : ''}`;
     const provenance = node('div', 'cot-snapshot-note');
     provenance.append(node('span', 'cot-snapshot-badge', 'Dated research snapshot'), node('span', '', 'Bundled CFTC data; this is not a live price feed.'));
     if (market.unit) provenance.append(node('span', 'cot-units-note', `Units: ${market.unit}.`));
+    const download = historyDownload(packet, selectedMarket, market.snapshotDate);
+    if (download) provenance.append(download);
     body.append(provenance);
     const bias = market.bias || {};
     const biasCard = node('section', `cot-bias cot-bias-${['bullish', 'bearish', 'mixed', 'neutral'].includes(bias.direction) ? bias.direction : 'neutral'}`);
@@ -250,8 +304,9 @@ export function setupCotPanel() {
     const oi = market.openInterest || {};
     const openInterest = node('section', 'cot-open-interest');
     const oiContext = contextValue(oi.context, 156);
-    openInterest.append(metric('Open interest', integer(oi.value), market.unit || 'outstanding futures contracts'), metric('Weekly OI change', signed(oi.change), finite(oi.changePct) ? `${signed(oi.changePct, '%')} from previous report` : 'previous report unavailable'), metric('OI rank · 156 weeks', percent(oiContext?.percentile), `${integer(oiContext?.n)} earlier reports`));
+    openInterest.append(metric('Open interest', integer(oi.value), market.unit || 'outstanding futures contracts'), metric('OI change', signed(oi.change), finite(oi.changePct) ? `${signed(oi.changePct, '%')} from previous report` : 'previous report unavailable'), percentileMetric('OI rank · 156 reports', oiContext?.percentile));
     body.append(openInterest);
+    body.append(rankLegend());
     const participantHeading = node('div', 'cot-section-heading');
     participantHeading.append(node('h3', '', 'Who holds the market'), node('p', 'cot-small-note', 'Green indicates a more bullish net flow; red indicates a more bearish net flow. Hedging positions need their own context.'));
     body.append(participantHeading);
@@ -272,10 +327,11 @@ export function setupCotPanel() {
     const dictionary = node('dl', 'cot-definition-list');
     for (const [term, definition] of [
       ['Net position', 'Long contracts minus short contracts. Positive is net long; negative is net short.'],
-      ['Weekly net flow', 'The change in net position from the previous report. Long buying and short covering can both raise it.'],
+      ['Net flow', 'The change in net position from the previous report. Increased long exposure and reduced short exposure can both raise it.'],
       ['Net / open interest', 'Net position divided by the same report’s open interest, × 100. This makes different weeks and markets easier to compare.'],
-      ['Weekly flow / prior OI', 'The change in net position divided by the previous report’s open interest, × 100.'],
+      ['Flow / prior OI', 'The change in net position divided by the previous report’s open interest, × 100.'],
       ['Position rank', 'Compared with the preceding 52 or 156 reports: earlier values below today’s value count fully, ties count half, and the current report is excluded. A high rank means relatively long positioning, not a high chance of a rally.'],
+      ['Flow rank', 'Under twice-weekly reporting, flow ranks use earlier reports with the same number of elapsed days between observations. The rank appears once the reference sample is complete.'],
       ['Longer flows', 'The 2-week or 4-week change in net position divided by open interest at that period’s start, × 100. Percentages from different weeks are not added together.'],
       ['Spreading', 'Offsetting long and short positions classified as spreads. Where reported, they are separate from the reported long and short columns. Those columns can still contain hedged strategies.'],
       ['Open interest', 'Outstanding contracts. Every contract has a long and a short side; the two sides are not added together to count contracts.']
@@ -323,7 +379,7 @@ export function setupCotPanel() {
     status.textContent = 'Loading CFTC positioning…';
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
-      const response = await fetch(DATA_URL, {signal: controller.signal, credentials: 'omit', cache: force ? 'reload' : 'default'});
+      const response = await fetch(DATA_URL, {signal: controller.signal, credentials: 'omit', cache: force ? 'reload' : 'no-cache'});
       if (!response.ok) throw new Error('Snapshot unavailable');
       const data = await response.json();
       if (data?.schemaVersion !== 1 || !data.markets || !allowedMarkets.some(symbol => data.markets[symbol])) throw new Error('Snapshot format unavailable');
@@ -361,7 +417,7 @@ export function setupCotPanel() {
     const grid = document.querySelector('#workspace-tools-dialog .workflow-tool-grid');
     if (!grid || document.getElementById('cot-tools-open')) return false;
     const card = node('article', 'workflow-tool-card cot-tool-card');
-    card.append(node('h3', '', 'COT positioning bias'), node('p', '', instrument.id === 'NQ' ? 'Compare NQ and ES participant positions, weekly flows and crowding.' : 'Review CL participant positions, weekly flows and crowding.'));
+    card.append(node('h3', '', 'COT positioning bias'), node('p', '', allowedMarkets.includes('ES') ? 'Compare NQ and ES participant positions, weekly flows and crowding.' : 'Review CL participant positions, weekly flows and crowding.'));
     trigger = node('button', 'quiet', 'Open COT bias');
     trigger.id = 'cot-tools-open';
     trigger.type = 'button';
