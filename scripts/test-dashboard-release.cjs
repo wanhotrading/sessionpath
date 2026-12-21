@@ -306,6 +306,10 @@ async function checkNextWindowPreview(page, market) {
   const early = page.locator('#window-0300');
   const late = page.locator('#window-0500');
   const toNY = late.getByRole('button',{name:'Hold to peek 08:30–16:00',exact:true});
+  // Other pages in this browser context share its clock. Restore the 05:00 window
+  // and send an expired observation before checking that the preview is disabled.
+  await page.clock.setFixedTime(new Date(date+'T11:36:00Z'));
+  await emit(date+'T11:25:00.000Z',1);
   assert.ok(await toNY.isDisabled(), market+' stale preview');
 
   if (market === 'CL') {
