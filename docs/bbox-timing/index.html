@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#101829">
   <title>Overnight breach timing · SessionPath</title>
   <link rel="stylesheet" href="./timing.css?v=2">
-  <script type="module" src="./timing.mjs?v=conditional-20261119"></script>
+  <script type="module" src="./timing.mjs?v=prior-ny-opening-range-1"></script>
 <link rel="stylesheet" href="./interactive-curve.css?v=conditional-20261119">
 <link rel="stylesheet" href="../panel-geometry.css?v=concentric-2">
 <link rel="stylesheet" href="../session-path-glass.css?v=live-optics-8">
@@ -48,6 +48,18 @@
       </div>
       <div class="fields" id="patterns"></div>
       <p class="muted filter-note" id="pattern-note" hidden>“Upper only” means price traded above the upper edge and stayed at or above the lower edge. An ongoing move outside can count in consecutive windows.</p>
+      <div id="prior-opening-range" class="fields secondary">
+        <label>Prior NY 09:30–10:30 range breakout
+          <select id="prior-opening-direction" aria-describedby="prior-opening-note">
+            <option value="any" selected>Any direction</option>
+            <option value="upper">Upper only</option>
+            <option value="lower">Lower only</option>
+            <option value="both">Both edges</option>
+            <option value="none">No breakout</option>
+          </select>
+        </label>
+      </div>
+      <p id="prior-opening-note" class="muted filter-note">Optional. Use the prior BBOX session. A wick beyond its opening range after 10:30 NY counts.</p>
       <details id="prior-path">
         <summary>Prior breach and return path</summary>
         <div class="fields secondary">
@@ -97,6 +109,7 @@
           </div>
         </div>
         <p id="observed-state" class="notice" role="status" hidden></p>
+        <p id="prior-opening-baseline" class="muted filter-note" hidden></p>
         <svg id="graph"></svg>
         <output id="point-time" class="muted"></output>
         <p id="curve-note" class="muted"></p>
@@ -133,6 +146,7 @@
       <p>At each New York checkpoint, the denominator is the set of matching historical nights when the target was still pending. The numerator is the subset that breached the target in the remaining time. A touch at the same price leaves the target pending. For either edge, the first edge reached finishes the event. For both edges, the second edge reached finishes it.</p>
       <p>Each window includes the five-minute candle ending at its deadline. A signal becomes known when its five-minute candle completes. A BBOX window that opens past the selected edge has breached it at the opening print. “Holds” means the selected evening price is never exceeded in the specified direction through 08:30.</p>
       <p>Prior-window edge tags count any qualifying wick, including one from an ongoing move outside. A return requires a completed five-minute close at or between the BBOX edges. The first breach candle can itself close back inside. A fresh breach needs a subsequent candle that trades beyond the same edge.</p>
+      <p>The opening range uses the twelve five-minute candles from 09:30 through the 10:30 close in the prior completed New York session that supplied the BBOX, using the same contract. Upper only, lower only and both use strict wicks beyond that range from 10:30 to the end of that session. A touch counts as no crossing. Any direction includes the full original sample. Selecting a direction uses only verified matches, with a separate unfiltered comparison at the same observation time.</p>
       <p>Prior NY BBOX uses the same-contract 09:30–16:00 high and low. Rates use complete nights from January 2022 to October 15, 2026. Small samples are marked below 30 cases. The intervals are 95% Wilson reference intervals. These rates describe historical price events. A trading result also depends on entry, adverse movement, and execution.</p>
     </details>
   </main>

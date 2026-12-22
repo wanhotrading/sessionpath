@@ -1,4 +1,4 @@
-import {windows,time,currentNYStep,currentNYSession,loadTimingArchive,prepareScenario,fromAnchor,curve} from './core.mjs?v=conditional-20261119';
+import {windows,time,currentNYStep,currentNYSession,loadTimingArchive,loadPriorOpeningRange,prepareScenario,fromAnchor,remaining,curve} from './core.mjs?v=prior-ny-opening-range-1';
 import {mountTimingCurve} from './interactive-curve.mjs?v=conditional-20261119';
 import {createOnlineClock} from '../ny-online-clock.mjs?v=automatic-bbox-20261118';
 
@@ -30,7 +30,7 @@ const requested = url.searchParams.get('instrument');
 let mode = 'bbox';
 let windowIndex=3, pattern=[...defaultPatterns[3]], loadId=0;
 let bboxEdge='either', eveningEdge='upper';
-let scenario=null, data=null, points=[], chosen=null, reachedAt=null;
+let scenario=null, baseline=null, data=null, points=[], chosen=null, reachedAt=null, revision=0;
 let clockSession=null, clockMessage='';
 
 function fillOptions(select, options, selected) {
@@ -42,7 +42,7 @@ function configureInputs() {
   const evening=mode==='evening';
   $('bbox-mode').setAttribute('aria-pressed',String(!evening));
   $('evening-mode').setAttribute('aria-pressed',String(evening));
-  for (const id of ['window-label','bbox-fields','patterns']) $(id).hidden=evening;
+  for (const id of ['window-label','bbox-fields','patterns','prior-opening-range','prior-opening-note']) $(id).hidden=evening;
   for (const id of ['anchor-label','evening-fields']) $(id).hidden=!evening;
   fillOptions($('edge'),evening?eveningEdges:bboxEdges,evening?eveningEdge:bboxEdge);
   $('history-label').hidden=windowIndex===0||evening;
@@ -88,7 +88,8 @@ function settings() {
   const repeat=$('repeat-window').value;
   return {mode,window:windowIndex,startPosition:$('start-position').value,history:$('history').value,
     pattern,anchor:$('anchor').value,edge:$('edge').value,eveningOpen:$('evening-open').value,signalBar:$('signal-bar').value,
-    traceEdge:$('trace-edge').value,priorPath:$('prior-path-filter').value,repeatWindow:repeat&&repeat!=='any'?Number(repeat):null};
+    traceEdge:$('trace-edge').value,priorPath:$('prior-path-filter').value,repeatWindow:repeat&&repeat!=='any'?Number(repeat):null,
+    priorOpeningDirection:mode==='bbox'?$('prior-opening-direction').value:'any'};
 }
 
 function refreshURL(market) {
@@ -102,6 +103,7 @@ function refreshURL(market) {
 
 async function changeMarket() {
   const market=$('market').value, token=++loadId;
+  revision++;
   data=null;
   scenario=null;
   $('result-body').hidden=true;
@@ -123,19 +125,45 @@ async function changeMarket() {
   }
 }
 
-function drawConditionedCurve() {
-  points=curve(scenario,{
+function observationFilters() {
+  return {
     distance:$('distance').value,
     progress:$('progress-label').hidden?'any':$('progress').value,
     position:$('current-position-label').hidden?'any':$('current-position').value,
-  });
+  };
+}
+
+function drawConditionedCurve() {
+  points=curve(scenario,observationFilters());
   graph.draw(points,chosen);
 }
 
-function rebuild() {
+async function rebuild() {
   if (!data) return;
+  const current=++revision;
   const opts=settings();
-  scenario=prepareScenario(data,opts);
+  let directions;
+  if (opts.priorOpeningDirection!=='any') {
+    scenario=null;
+    $('result-body').hidden=true;
+    $('error').hidden=false;
+    $('retry').hidden=true;
+    $('error').textContent='Loading prior NY opening-range labels…';
+    try {
+      directions=await loadPriorOpeningRange(data);
+    } catch {
+      if(current!==revision) return;
+      $('error').textContent='Prior NY opening-range labels are unavailable. Retry or select Any direction.';
+      $('retry').hidden=false;
+      return;
+    }
+    if(current!==revision) return;
+  }
+  scenario=prepareScenario(data,opts,directions);
+  baseline=directions ? prepareScenario(data,{...opts,priorOpeningDirection:'any'}) : null;
+  $('result-body').hidden=false;
+  $('error').hidden=true;
+  $('retry').hidden=true;
   const previous=chosen;
   reachedAt=null;
   $('reached').checked=false;
@@ -149,7 +177,8 @@ function rebuild() {
     (opts.priorPath==='returned-repeat'&&opts.repeatWindow!==null?' in '+windows[opts.repeatWindow].label:''):'';
   const desc=mode==='evening' ? direction+' '+level+' '+target+' by 08:30 NY' :
     windows[opts.window].label+' NY · '+$('edge').selectedOptions[0].textContent;
-  $('scenario-caption').textContent=data.market+' · '+desc+pathLabel;
+  const priorLabel=directions?' · Prior NY opening range · '+$('prior-opening-direction').selectedOptions[0].textContent:'';
+  $('scenario-caption').textContent=data.market+' · '+desc+pathLabel+priorLabel;
   const initial=mode==='evening'?108:scenario.start;
   chosen=previous!=null&&previous>=scenario.start&&previous<=scenario.end?previous:initial;
   drawConditionedCurve();
@@ -170,6 +199,13 @@ function display(step,clockNotice='') {
   $('headline').textContent=reached?'Reached':percent(point.p);
   $('sample').textContent=reached ? 'Target marked reached at '+time(reachedAt)+' NY' :
     sample(point)+(point.n?' · 95% '+interval(point):'');
+  const comparison=$('prior-opening-baseline');
+  comparison.hidden=!baseline||reached;
+  if (!comparison.hidden) {
+    const unfiltered=remaining(baseline,step,observationFilters());
+    comparison.textContent='Any prior NY direction at '+time(step)+' NY · '+percent(unfiltered.p)+' · '+sample(unfiltered)+
+      (unfiltered.n?' · 95% '+interval(unfiltered):'');
+  }
   const reference = fromAnchor(scenario);
   if(mode==='evening') {
     const held=point.n-point.k;
@@ -179,7 +215,7 @@ function display(step,clockNotice='') {
   } else {
     $('reference-label').textContent='At '+time(scenario.start)+' NY';
     $('reference-value').textContent=percent(reference.p);
-    $('reference-sample').textContent=sample(reference);
+    $('reference-sample').textContent=sample(reference)+(baseline&&reference.n?' · 95% '+interval(reference):'');
   }
   let message=clockNotice;
   if(reached) message='The future estimate is complete for this target. The curve remains available for historical comparison.';
@@ -243,7 +279,7 @@ function setMode(next) {
 
 $('market').value=marketNames.includes(requested)?requested:'CL';
 $('market').addEventListener('change',changeMarket);
-$('retry').addEventListener('click',changeMarket);
+$('retry').addEventListener('click',()=>data?rebuild():changeMarket());
 $('bbox-mode').addEventListener('click',()=>setMode('bbox'));
 $('evening-mode').addEventListener('click',()=>setMode('evening'));
 $('window').addEventListener('change',()=>{
@@ -271,7 +307,7 @@ $('prior-path-filter').addEventListener('change',()=>{
   rebuild();
 });
 for (const id of ['trace-edge','repeat-window']) $(id).addEventListener('change',rebuild);
-for (const id of ['start-position','anchor','evening-open','signal-bar']) $(id).addEventListener('change',rebuild);
+for (const id of ['start-position','anchor','evening-open','signal-bar','prior-opening-direction']) $(id).addEventListener('change',rebuild);
 for (const id of ['distance','progress','current-position']) $(id).addEventListener('change',()=>{if(scenario){drawConditionedCurve();display(chosen);}});
 $('reached').addEventListener('change',()=>{
   reachedAt=$('reached').checked?chosen:null;
