@@ -46,6 +46,7 @@ export function validateStudy(data, market) {
 }
 
 const archives = new Map();
+const archiveBytes = new WeakMap();
 export function loadTimingArchive(market) {
   if (!['CL','NQ','ES'].includes(market)) return Promise.reject(Error('This market has no overnight timing study.'));
   if (!archives.has(market)) {
@@ -53,12 +54,48 @@ export function loadTimingArchive(market) {
       if (typeof DecompressionStream !== 'function') throw Error('Use a current browser to load the overnight archive.');
       const response = await fetch(new URL('./'+market.toLowerCase()+'-v2.bin',import.meta.url),{signal:AbortSignal.timeout(15000)});
       if (!response.ok || !response.body) throw Error('The overnight archive is unavailable.');
-      const decoded = new Response(response.body.pipeThrough(new DecompressionStream('gzip')));
-      return validateStudy(await decoded.json(),market);
+      const decoded = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+      const data = validateStudy(JSON.parse(new TextDecoder().decode(decoded)),market);
+      archiveBytes.set(data,decoded);
+      return data;
     })().catch(error=>{ archives.delete(market);throw error; });
     archives.set(market,request);
   }
   return archives.get(market);
+}
+
+export function validatePriorOpeningRange(supplement, archive, digest) {
+  if (supplement?.version!==1 || supplement.market!==archive.market ||
+      !/^[0-9a-f]{64}$/.test(digest) || supplement.archiveSha256!==digest ||
+      !Array.isArray(supplement.directions) || supplement.directions.length!==archive.rows.length ||
+      !supplement.directions.every(direction=>direction===null ||
+        (Number.isInteger(direction) && direction>=0 && direction<=3))) {
+    throw Error('The prior NY opening-range labels do not match this archive.');
+  }
+  return supplement.directions;
+}
+
+const priorOpeningRanges = new WeakMap();
+export function loadPriorOpeningRange(archive) {
+  if (!priorOpeningRanges.has(archive)) {
+    const request = (async () => {
+      const bytes = archiveBytes.get(archive);
+      if (!bytes || !globalThis.crypto?.subtle) throw Error('Could not verify the prior NY labels.');
+      const [response, checksum] = await Promise.all([
+        fetch(new URL('./'+archive.market.toLowerCase()+'-prior-ny-opening-range.json?v=1',import.meta.url),
+          {signal:AbortSignal.timeout(15000)}),
+        crypto.subtle.digest('SHA-256',bytes)
+      ]);
+      if (!response.ok) throw Error('The prior NY opening-range labels could not load.');
+      const digest = Array.from(new Uint8Array(checksum),byte=>byte.toString(16).padStart(2,'0')).join('');
+      return validatePriorOpeningRange(await response.json(),archive,digest);
+    })().catch(error=>{
+      priorOpeningRanges.delete(archive);
+      throw error;
+    });
+    priorOpeningRanges.set(archive,request);
+  }
+  return priorOpeningRanges.get(archive);
 }
 
 function matches(history, pattern) {
@@ -71,7 +108,7 @@ function matches(history, pattern) {
 
 const earliest = (a,b) => a===-1?b:b===-1?a:Math.min(a,b);
 
-export function prepareScenario(data, options) {
+export function prepareScenario(data, options, priorDirections) {
   if (options.mode==='evening') {
     const side = options.edge==='lower'?1:0;
     const first = options.anchor==='first';
@@ -91,9 +128,14 @@ export function prepareScenario(data, options) {
     });
     return {start:first?(exactSignal ?? (options.signalBar==='later'?2:1)):18,end:lastStep,paths};
   }
-  const {window:index, startPosition, history, pattern, edge} = options;
+  const {window:index, startPosition, history, pattern, edge, priorOpeningDirection='any'} = options;
+  const filtered = priorOpeningDirection!=='any';
+  if (filtered && (!Object.hasOwn(encoding,priorOpeningDirection) || priorDirections?.length!==data.rows.length)) {
+    throw Error('Prior NY opening-range labels are required for this filter.');
+  }
   const {start,end}=windows[index];
-  const paths=data.rows.flatMap(r=>{
+  const paths=data.rows.flatMap((r,rowIndex)=>{
+    if (filtered && priorDirections[rowIndex]!==encoding[priorOpeningDirection]) return [];
     const [open,flags,upper,lower,uDistances,dDistances,,edgePaths,closePositions]=r;
     if (startPosition!=='any'&&open[index]!==Number(startPosition)) return [];
     const earlier = flags.slice(0,index);

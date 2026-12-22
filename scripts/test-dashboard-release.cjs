@@ -199,6 +199,42 @@ async function checkBboxReturnPath(context) {
   } finally { await page.close(); }
 }
 
+async function checkPriorOpeningRange(page) {
+  await page.getByRole('link',{name:'Explore study',exact:true}).click();
+  const dialog=page.locator('#overnight-study-dialog');
+  const frame=dialog.frameLocator('iframe');
+  const select=frame.getByLabel('Prior NY 09:30–10:30 range breakout');
+  const sample=frame.locator('#sample');
+  const baseline=frame.locator('#prior-opening-baseline');
+  const requestPattern='**/cl-prior-ny-opening-range.json*';
+  const failLoad=route=>route.fulfill({status:503});
+  await sample.filter({hasText:'190 / 282 dates · 95%'}).waitFor();
+  assert.equal(await select.inputValue(),'any');
+  await page.route(requestPattern,failLoad);
+  await select.selectOption('upper');
+  await frame.locator('#error').filter({hasText:'labels are unavailable'}).waitFor();
+  await page.unroute(requestPattern,failLoad);
+  await frame.getByRole('button',{name:'Retry',exact:true}).click();
+  await sample.filter({hasText:'54 / 79 dates · 95%'}).waitFor();
+  assert.match(await baseline.innerText(),/Any prior NY direction at 05:00 NY · 67.4% · 190 \/ 282/);
+  const graph=frame.locator('#graph');
+  for (let i=0;i<12;i++) await graph.press('ArrowRight');
+  await sample.filter({hasText:'14 / 39 dates · 95%'}).waitFor();
+  assert.match(await baseline.innerText(),/06:00 NY · 41.0% · 64 \/ 156/);
+  await graph.press('Home');
+  await select.selectOption('none');
+  await sample.filter({hasText:'8 / 9 dates · small sample · 95%'}).waitFor();
+  await frame.getByRole('button',{name:'Evening high or low',exact:true}).click();
+  assert.ok(await select.isHidden()&&await baseline.isHidden());
+  await frame.getByRole('button',{name:'BBOX breach',exact:true}).click();
+  await select.selectOption('any');
+  await graph.press('Home');
+  await sample.filter({hasText:'190 / 282 dates · 95%'}).waitFor();
+  assert.ok(await baseline.isHidden());
+  await dialog.getByRole('button',{name:'Close study'}).click();
+  console.log('Prior NY opening-range filter, retry, observation comparison and unset baseline verified.');
+}
+
 async function checkReplayReturn(context) {
   const {fixture} = await import('./personal-tradingview/backend/test/fixtures.mjs');
   const {packet:{token, ...packet}} = fixture({clock:'03:15',cutoffs:['03:00']});
@@ -909,6 +945,7 @@ async function checkMarket(browser,[market,path,open,avr,prefix]){
     await checkBoxEnd(page,market);
     await checkExtensionChat(page,market);
     if(market==='CL') {
+      await checkPriorOpeningRange(page);
       await checkComparison(page);
       await checkBboxReturnPath(context);
       await checkReplayReturn(context);
