@@ -1,5 +1,5 @@
 import {createCheckpointRecovery} from './checkpoint-recovery.mjs';
-import {validPriorCoverage} from './prior-ny-coverage.mjs';
+import {validPriorCoverage,validReferenceDate} from './prior-ny-coverage.mjs?v=20261228';
 import {makeBBoxBreakoutHistory} from './bbox-breakout-history.mjs?v=bbox-history-20261116';
 
 // A personal TradingView transport is independent of the public delayed-data source.
@@ -77,7 +77,7 @@ export function validatePersonalRead(body,{market,now=Date.now()}){
   if(!Number.isFinite(asOf)||asOf%60000!==0||s.ready!==true||at.date!==p.session_date||at.minute!==minute||observed<asOf+requiredDelay||s.avr_override!==false||s.avr_count!==10||!validPriorCoverage(s))throw Error('TradingView checkpoint timing or coverage could not be verified.');
   const tick={CL:.01,NQ:.25,ES:.25,GC:.1}[market];
   if(!['reference_price','open_1930','range_high','range_low','prior_high','prior_low'].every(k=>num(s[k])&&s[k]>0&&s[k]<=1e9&&Math.abs(s[k]/tick-Math.round(s[k]/tick))<.00001)||!num(s.avr)||s.avr<=0||s.prior_high<=s.prior_low||s.range_high<s.range_low||s.range_high<Math.max(s.reference_price,s.open_1930)||s.range_low>Math.min(s.reference_price,s.open_1930))throw Error('TradingView checkpoint prices are incomplete or inconsistent.');
-  if(!Array.isArray(s.avr_dates)||s.avr_dates.length!==10||new Set(s.avr_dates).size!==10||s.avr_dates.some((d,i)=>!/^\d{4}-\d{2}-\d{2}$/.test(d)||d>=p.session_date||i>0&&d<=s.avr_dates[i-1])||s.prior_ny_date!==previousWeekday(p.session_date))throw Error('TradingView AVR does not identify ten prior complete sessions.');
+  if(!Array.isArray(s.avr_dates)||s.avr_dates.length!==10||new Set(s.avr_dates).size!==10||s.avr_dates.some((d,i)=>!/^\d{4}-\d{2}-\d{2}$/.test(d)||d>=p.session_date||i>0&&d<=s.avr_dates[i-1])||!validReferenceDate(s,market,p.session_date,previousWeekday(p.session_date)))throw Error('TradingView AVR does not identify ten prior complete sessions.');
   const frozen=Date.parse(s.avr_frozen_at),anchor=nyClock(frozen);
   if(!Number.isFinite(frozen)||frozen%60000!==0||frozen>=asOf||anchor.minute!==1170||anchor.date!==previousDate(p.session_date))throw Error('TradingView AVR was not frozen at the overnight anchor.');
  }

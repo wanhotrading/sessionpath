@@ -1,3 +1,4 @@
+import {recoverDec28} from './dec28-recovery.mjs';
 import {DECISION_OPEN_TIMING,nyEpoch} from './validation.mjs';
 
 function addsBoundaryAtSameObservation(current,incoming){
@@ -87,6 +88,14 @@ export async function reconcileFrozenCheckpoints(current,incoming){
     if(!bar || (researchBars[j]!=null && bar.slice(1).some((v,k)=>v!==researchBars[j+k])))return null;
     return bar;
   });
+  // Reconstruct only missing checkpoints, using the frozen, contiguous private
+  // candles above. Record the recovery separately from direct sender receipts.
+  for(const s of recoverDec28(packet)){
+    snapshots.push(s);
+    addedCutoffs.push(s.cutoff);
+    snapshotHashes[s.cutoff]=await stateHash(s);
+    checkpointProvenance[s.cutoff]={...initialProvenance(incoming,s.cutoff,'verified-overnight-replay-and-alert-candles'),snapshotHash:snapshotHashes[s.cutoff]};
+  }
   const endpointCloses={...(sameDay?current.packet.endpoint_closes:null)};
   for(const cutoff of ['05:00','08:30']){
     const snapshot=snapshots.find(s=>s.cutoff===cutoff);

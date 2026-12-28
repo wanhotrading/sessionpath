@@ -1,4 +1,4 @@
-import {validPriorCoverage} from '../../../docs/prior-ny-coverage.mjs';
+import {validPriorCoverage,validReferenceDate} from '../../../docs/prior-ny-coverage.mjs';
 import {recoverCandleSnapshots} from './recovery.mjs';
 import {verifiedChartRows} from './chart-candles.mjs';
 export const PERSONAL_SCHEMA = 'sessionpath.personal.tradingview.v1';
@@ -82,7 +82,7 @@ export function normalizeSnapshot(s,{date,market,observedMs,tick,decisionOpen}){
   // An exact-open packet may publish only its newest cutoff at this boundary.
   // Earlier snapshots and legacy senders keep the original completed-bar rule.
   if (decisionOpen ? observedMs !== asOf : observedMs < asOf + 300000) bad('INVALID_CUTOFF');
-  if(!validDate(s.prior_ny_date)||s.prior_ny_date!==previousWeekday(date))bad('INVALID_PRIOR_SESSION');
+  if(!validDate(s.prior_ny_date)||!validReferenceDate(s,market,date,previousWeekday(date)))bad('INVALID_PRIOR_SESSION');
   if(s.ready!==true||s.avr_override!==false||s.avr_count!==10||!validPriorCoverage(s)||s.asia_complete!==true||!Number.isInteger(s.last_hour_rule)||s.last_hour_rule<1||s.last_hour_rule>5)bad('INCOMPLETE_SNAPSHOT');
   if(typeof s.avr!=='number'||!Number.isFinite(s.avr)||s.avr<=0||s.avr>1e9)bad('INVALID_AVR');
   const frozen=nyEpoch(datePlus(date,-1),'19:30');
