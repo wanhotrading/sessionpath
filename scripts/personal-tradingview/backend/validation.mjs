@@ -26,7 +26,7 @@ export function nyEpoch(date,clock){
 function instant(value){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value))bad('INVALID_TIMESTAMP');const n=Date.parse(value);if(!Number.isFinite(n)||new Date(n).toISOString().replace('.000Z','Z')!==value.replace('.000Z','Z'))bad('INVALID_TIMESTAMP');return n;}
 function keys(obj,allowed){if(!obj||typeof obj!=='object'||Array.isArray(obj)||Object.keys(obj).some(k=>!allowed.includes(k)))bad('UNEXPECTED_FIELDS');}
 function price(value,tick){if(typeof value!=='number'||!Number.isFinite(value)||value<=0||value>1e9||Math.abs(value/tick-Math.round(value/tick))>0.00001)bad('INVALID_PRICE');return Number((Math.round(value/tick)*tick).toFixed(2));}
-const snapshotKeys=['cutoff','as_of','reference_price','open_1930','range_high','range_low','prior_high','prior_low','prior_ny_date','prior_ny_count','avr','avr_count','avr_dates','avr_frozen_at','avr_override','last_hour_rule','asia_high','asia_low','asia_close','asia_complete','london_high','london_low','london_close','london_complete','ready','bbox_history','prior_exchange_close'];
+const snapshotKeys=['cutoff','as_of','reference_price','open_1930','range_high','range_low','prior_high','prior_low','prior_ny_date','prior_ny_count','avr','avr_count','avr_dates','avr_frozen_at','avr_override','last_hour_rule','asia_high','asia_low','asia_close','asia_complete','london_high','london_low','london_close','london_complete','ready','bbox_history','prior_exchange_close','prior_gap'];
 const bboxHistoryKeys=['v','phases','first03','latest_minutes','attempts_up','attempts_down','earlier_close','inherited','past_high','past_low','last_hour_rv'];
 // Same contiguous local chart segments as the historical research.
 const bboxPhaseEnds=[120,180,300,510];
@@ -91,7 +91,7 @@ export function normalizeSnapshot(s,{date,market,observedMs,tick,decisionOpen}){
   const result={cutoff:s.cutoff,as_of:new Date(instant(s.as_of)).toISOString()};
   for(const k of ['reference_price','open_1930','range_high','range_low','prior_high','prior_low'])result[k]=price(s[k],tick);
   if(result.prior_high<=result.prior_low||result.range_high<result.range_low||[result.open_1930,result.reference_price].some(v=>v<result.range_low||v>result.range_high))bad('INCONSISTENT_PRICES');
-  Object.assign(result,{prior_ny_date:s.prior_ny_date,prior_ny_count:s.prior_ny_count,...(s.prior_exchange_close?{prior_exchange_close:s.prior_exchange_close}:{}),avr:s.avr,avr_count:10,avr_dates:[...s.avr_dates],avr_frozen_at:new Date(frozen).toISOString(),avr_override:false,last_hour_rule:s.last_hour_rule});
+  Object.assign(result,{prior_ny_date:s.prior_ny_date,prior_ny_count:s.prior_ny_count,...(s.prior_exchange_close?{prior_exchange_close:s.prior_exchange_close}:{}),...(s.prior_gap?{prior_gap:[...s.prior_gap]}:{}),avr:s.avr,avr_count:10,avr_dates:[...s.avr_dates],avr_frozen_at:new Date(frozen).toISOString(),avr_override:false,last_hour_rule:s.last_hour_rule});
   for(const k of ['asia_high','asia_low','asia_close'])result[k]=price(s[k],tick);
   if(result.asia_high<=result.asia_low||result.asia_close<result.asia_low||result.asia_close>result.asia_high||result.asia_high>result.range_high||result.asia_low<result.range_low)bad('INCONSISTENT_ASIA');
   result.asia_complete=true;
@@ -128,7 +128,7 @@ export function normalizePacket(input,{now=Date.now()}={}){
     try {
       const recovered = recoverCandleSnapshots(input.recovery,{date:input.session_date,market:input.market,observedMs,known:snapshots});
       const combined = [...snapshots,...recovered].sort((a,b)=>a.cutoff.localeCompare(b.cutoff));
-      const shared = ['open_1930','prior_high','prior_low','prior_ny_date','prior_ny_count','avr','avr_dates','asia_high','asia_low','asia_close'];
+      const shared = ['open_1930','prior_high','prior_low','prior_ny_date','prior_ny_count','prior_gap','avr','avr_dates','asia_high','asia_low','asia_close'];
       if (combined.every((s,i)=>s.cutoff===PERSONAL_CUTOFFS[i] && (!i ||
           shared.every(k=>JSON.stringify(s[k])===JSON.stringify(combined[0][k])) &&
           s.range_high>=combined[i-1].range_high && s.range_low<=combined[i-1].range_low))) snapshots.splice(0,snapshots.length,...combined);
@@ -139,7 +139,7 @@ export function normalizePacket(input,{now=Date.now()}={}){
   // Available snapshots are cumulative; a sender may omit a still-unready cutoff,
   // but must never skip an earlier ready cutoff and supply a later one.
   if(snapshots.some((s,i)=>s.cutoff!==PERSONAL_CUTOFFS[i]))bad('MISSING_EARLIER_CUTOFF');
-  const shared=['open_1930','prior_high','prior_low','prior_ny_date','prior_ny_count','avr','avr_count','avr_dates','avr_frozen_at','asia_high','asia_low','asia_close'];
+  const shared=['open_1930','prior_high','prior_low','prior_ny_date','prior_ny_count','prior_gap','avr','avr_count','avr_dates','avr_frozen_at','asia_high','asia_low','asia_close'];
   if(snapshots.some((s,i)=>i&&(shared.some(k=>JSON.stringify(s[k])!==JSON.stringify(snapshots[0][k]))||s.range_high<snapshots[i-1].range_high||s.range_low>snapshots[i-1].range_low)))bad('INCONSISTENT_SNAPSHOT_SEQUENCE');
   let previousHistory=null;
   for(const snapshot of snapshots){

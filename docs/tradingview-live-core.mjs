@@ -1,5 +1,5 @@
 import {createCheckpointRecovery} from './checkpoint-recovery.mjs';
-import {validPriorCoverage,validReferenceDate} from './prior-ny-coverage.mjs?v=20261228';
+import {validPriorCoverage,validReferenceDate} from './prior-ny-coverage.mjs?v=exchange-gap-1';
 import {makeBBoxBreakoutHistory} from './bbox-breakout-history.mjs?v=bbox-history-20261116';
 
 // A personal TradingView transport is independent of the public delayed-data source.

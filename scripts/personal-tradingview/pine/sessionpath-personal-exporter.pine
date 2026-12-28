@@ -2,7 +2,7 @@
 // Personal input bridge. Independent of the paid-member 08:30 publisher.
 // Input conventions reviewed at SessionPath 0449c1466fb0176a59d03bfccdf3b7054ebaad8c.
 // Direct unadjusted 1! observations. Continuous AVR may span delivery months/roll gaps.
-indicator("SessionPath personal · confirmed 5m input bridge", overlay = true, max_bars_back = 20)
+indicator("SessionPath personal · 5m exchange sessions", overlay = true, max_bars_back = 20)
 
 string TZ = "America/New_York"
 string AVR_PROFILE = "continuous-prior10-0930-1600-frozen-before1930-v1"
@@ -18,7 +18,7 @@ if senderEnabled and (str.length(senderToken) < 43 or str.length(senderToken) > 
     runtime.error("Enter the dedicated personal write token, 43–128 URL-safe characters.")
 
 simple string sourceID = ticker.modify(ticker.standard(syminfo.tickerid), session = session.extended, backadjustment = backadjustment.off)
-[sourceTime, sourceCloseTime, sourceOpen, sourceHigh, sourceLow, sourceClose, sourceTicker, sourceLastBar] = request.security(sourceID, "5", [time, time_close, open, high, low, close, syminfo.ticker, session.islastbar], gaps = barmerge.gaps_off, lookahead = barmerge.lookahead_off)
+[sourceTime, sourceCloseTime, sourceOpen, sourceHigh, sourceLow, sourceClose, sourceTicker, sourceLastBar, sourceFirstBar] = request.security(sourceID, "5", [time, time_close, open, high, low, close, syminfo.ticker, session.islastbar, session.isfirstbar], gaps = barmerge.gaps_off, lookahead = barmerge.lookahead_off)
 // A repeated security value must never count as a missing real candle.
 bool sourceAligned = not na(sourceTime) and sourceTime == time and sourceCloseTime == time_close and sourceTicker == syminfo.ticker
 bool sourceConfirmed = sourceAligned and barstate.isconfirmed
@@ -44,10 +44,43 @@ f_date(int stamp) =>
 f_number(float value) =>
     na(value) ? "null" : str.tostring(value, "#.########")
 
-// Every accepted reference session has exactly 78 distinct contiguous confirmed bars.
-// An incomplete latest observed session invalidates prior-NY readiness instead of
-// silently reusing an older complete BBOX. Prior date must be the previous weekday;
-// a whole-day weekday closure/missing day requires manual inputs, not a guessed holiday.
+// Only the previous two COMPLETED daily timestamps are requested. No new
+// price source, trading-day projections or future high/low data enter the box.
+[dailyEnd, olderEnd] = request.security(sourceID, "D", [time_close[1], time_close[2]], gaps = barmerge.gaps_off, lookahead = barmerge.lookahead_on)
+int exchangeLast = ta.valuewhen(sourceAligned and sourceLastBar, sourceCloseTime, 0)
+int exchangeFirst = ta.valuewhen(sourceAligned and sourceFirstBar, sourceTime, 0)
+
+f_good_friday(int y) =>
+    int a = y % 19
+    int b = int(y / 100)
+    int c = y % 100
+    int h = (19 * a + b - int(b / 4) - int((b - int((b + 8) / 25) + 1) / 3) + 15) % 30
+    int l = (32 + 2 * (b % 4) + 2 * int(c / 4) - h - c % 4) % 7
+    int n = h + l - 7 * int((a + 11 * h + 22 * l) / 451) + 114
+    timestamp(TZ, y, int(n / 31), n % 31 - 1, 0, 0)
+
+// Return proof only for a single recognized missing NY window. The 5m
+// reference must independently be complete, even for an exchange early close.
+f_gap_proof(int priorDate, int shortEnd) =>
+    string proof = ""
+    int y = year(expectedPriorDay, TZ)
+    int m = month(expectedPriorDay, TZ)
+    int d = dayofmonth(expectedPriorDay, TZ)
+    int dow = dayofweek(expectedPriorDay, TZ)
+    int md = m * 100 + d
+    bool friday = expectedPriorDay == f_good_friday(y)
+    bool holiday = md == 101 or md == 1225 or (dow == dayofweek.monday and (md == 102 or md == 1226)) or (dow == dayofweek.friday and md == 1224) or friday
+    int earlier = timestamp(TZ, y, m, d - (dow == dayofweek.monday ? 3 : 1), 0, 0)
+    int reopen = timestamp(TZ, year(targetDay, TZ), month(targetDay, TZ), dayofmonth(targetDay, TZ) - 1, 18, 0)
+    int finish = na(shortEnd) ? timestamp(TZ, year(earlier, TZ), month(earlier, TZ), dayofmonth(earlier, TZ), 17, 0) : shortEnd
+    bool preNyOnly = friday and dailyEnd > expectedPriorDay and dailyEnd <= timestamp(TZ, y, m, d, 9, 30)
+    int refEnd = preNyOnly ? olderEnd : dailyEnd
+    if holiday and priorDate == earlier and refEnd == finish and dailyEnd == exchangeLast and exchangeFirst == reopen and dailyEnd < exchangeFirst
+        proof := ",\"prior_gap\":[" + str.tostring(refEnd) + "," + str.tostring(dailyEnd) + "," + str.tostring(exchangeLast) + "," + str.tostring(exchangeFirst) + "]"
+    proof
+
+// Only contiguous confirmed NY bars qualify. Only the full 78-bar sessions
+// enter AVR. Never skip an attempted but incomplete reference day.
 var array<float> nyRanges = array.new<float>()
 var array<int> nyDates = array.new<int>()
 var int nyActiveDay = na
@@ -107,6 +140,7 @@ var int frozenPriorDate = na
 var int frozenCount = 0
 var int frozenEnd = na
 var bool frozenPriorComplete = false
+var string frozenGap = ""
 var float asiaHigh = na
 var float asiaLow = na
 var float asiaClose = na
@@ -231,6 +265,7 @@ f_snapshot(string cutoff, int stamp, float reference, int rule, bool londonReady
     s += ",\"avr\":" + f_number(nightAvr) + ",\"avr_count\":10,\"avr_dates\":" + frozenAvrDates + ",\"avr_frozen_at\":\"" + f_utc(sessionStart) + "\",\"avr_override\":false,\"last_hour_rule\":" + str.tostring(rule)
     s += ",\"asia_high\":" + f_number(asiaHigh) + ",\"asia_low\":" + f_number(asiaLow) + ",\"asia_close\":" + f_number(asiaClose) + ",\"asia_complete\":true"
     s += ",\"london_high\":" + f_number(londonReady ? londonHigh : na) + ",\"london_low\":" + f_number(londonReady ? londonLow : na) + ",\"london_close\":" + f_number(londonReady ? londonClose : na) + ",\"london_complete\":" + (londonReady ? "true" : "false")
+    s += frozenGap
     s += f_bbox_history(stamp, cutoff) + "}"
     s
 
@@ -276,7 +311,8 @@ if sourceConfirmed
             frozenPriorDate := priorNyDate
             frozenCount := priorCount
             frozenEnd := priorExchangeClose
-            frozenPriorComplete := latestNyAttemptComplete and not na(priorNyDate) and priorNyDate == nyActiveDay and priorNyDate == expectedPriorDay
+            frozenGap := priorNyDate == expectedPriorDay ? "" : f_gap_proof(priorNyDate, priorExchangeClose)
+            frozenPriorComplete := latestNyAttemptComplete and not na(priorNyDate) and priorNyDate == nyActiveDay and (priorNyDate == expectedPriorDay or frozenGap != "")
             asiaHigh := na
             asiaLow := na
             asiaClose := na
@@ -387,6 +423,7 @@ f_packet(string first, string second, string third, int observedAt, float lastPr
         string ref = "{\"prior_ny_date\":\"" + f_date(frozenPriorDate) + "\",\"prior_ny_count\":" + str.tostring(frozenCount) + ",\"prior_high\":" + f_number(frozenPriorHigh) + ",\"prior_low\":" + f_number(frozenPriorLow) + ",\"avr\":" + f_number(nightAvr) + ",\"avr_dates\":" + frozenAvrDates
         if not na(frozenEnd)
             ref += ",\"prior_exchange_close\":\"" + f_utc(frozenEnd) + "\""
+        ref += frozenGap
         string replay = ",\"recovery\":{\"v\":1,\"from\":" + str.tostring(evidenceStart) + ",\"base\":" + str.tostring(baseTicks) + ",\"reference\":" + ref + "},\"bars\":[" + array.join(overnightRows, ",") + "]}"
         if str.length(packet) + str.length(replay) + 1 <= 8192
             packet += replay
@@ -437,6 +474,6 @@ if barstate.islast
     table.cell(senderPanel, 0, 0, "SessionPath personal · " + syminfo.ticker, bgcolor = color.rgb(12, 22, 38), text_color = color.rgb(218, 192, 132))
     string status = not senderEnabled ? "Disabled · private token + webhook required" : not sourceAligned ? "Waiting for an aligned real source candle" : avrSessions < 10 ? "Waiting: load 10 complete prior NY sessions" : not frozenPriorComplete ? "Prior NY incomplete · no model snapshot" : "Enabled · confirmed five-minute observations"
     table.cell(senderPanel, 0, 1, status, bgcolor = color.rgb(12, 22, 38), text_color = color.silver)
-    string available = (snapshot0300 != "" ? "03:00 " : "") + (snapshot0500 != "" ? "05:00 " : "") + (snapshot0830 != "" ? "08:30" : "")
+    string available = (frozenGap != "" ? "Exchange gap verified · " : "") + (snapshot0300 != "" ? "03:00 " : "") + (snapshot0500 != "" ? "05:00 " : "") + (snapshot0830 != "" ? "08:30" : "")
     table.cell(senderPanel, 0, 2, "Frozen checkpoints: " + (available == "" ? "none ready" : available), bgcolor = color.rgb(12, 22, 38), text_color = color.silver)
 
