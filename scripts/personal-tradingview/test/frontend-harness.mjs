@@ -36,7 +36,7 @@ export const settle=()=>new Promise(resolve=>realSetTimeout(resolve,0));
 export async function harness(t,{market='CL',units='points',basis='bbox',loading=false,response,sourceOnly=true,lateNY=false,audioAvailable=true,readKey=READ_KEY,reconnect=false,managedReadURL}={}){
  const dom=new JSDOM(pages[market],{url:'https://wanhotrading.github.io/sessionpath/'+({ES:'es/',GC:'gc/'}[market]??''),pretendToBeVisual:true});
  const original=new Map();
- for(const name of ['window','document','sessionStorage','Event','fetch','setTimeout','clearTimeout'])original.set(name,Object.getOwnPropertyDescriptor(globalThis,name));
+ for(const name of ['window','document','sessionStorage','Event','CustomEvent','fetch','setTimeout','clearTimeout'])original.set(name,Object.getOwnPropertyDescriptor(globalThis,name));
  const originalNow=Date.now;
  const state={...fullRead(market),calls:[],submits:0,positionApplies:0,nyRefreshes:0,timers:new Map(),nextTimer:1,audioStarts:0,audioContexts:0};
  const doc=dom.window.document,$=id=>doc.getElementById(id);
@@ -47,7 +47,7 @@ export async function harness(t,{market='CL',units='points',basis='bbox',loading
  const tag=doc.createElement('input');tag.id='retained-tag';tag.type='checkbox';tag.checked=true;$('scenario-form').append(tag);
  for(const id of mainIDs)$(id).value='777';
  $('trading-date').value='2026-11-03';$('asof').value='03:00';$('year').value='2025';$('behavior').value='Lower finish';$('printed').value='777';$('location').value='BELOW';$('range-position').value='0.9';
- globalThis.window=dom.window;globalThis.document=doc;globalThis.sessionStorage=dom.window.sessionStorage;globalThis.Event=dom.window.Event;
+ globalThis.window=dom.window;globalThis.document=doc;globalThis.sessionStorage=dom.window.sessionStorage;globalThis.Event=dom.window.Event;globalThis.CustomEvent=dom.window.CustomEvent;
  Date.now=()=>state.now;
  globalThis.setTimeout=(fn,ms)=>{const id=state.nextTimer++;state.timers.set(id,{fn,ms});return id;};
  globalThis.clearTimeout=id=>state.timers.delete(id);
@@ -68,7 +68,7 @@ export async function harness(t,{market='CL',units='points',basis='bbox',loading
  if(reconnect)dom.window.sessionStorage.setItem('sessionpath-personal-enabled-v1','true');
  mountPersonalTradingView({instrument:{id:market},endpoint:'https://sessionpath-personal.jjj-jason2345.workers.dev',managedReadURL});
  async function start(){primary()?.click();await settle();}
- async function poll(){const timers=[...state.timers.entries()].filter(([,v])=>v.ms===30000);assert.ok(timers.length,'30-second callbacks are scheduled');state.now+=30000;for(const [id,timer]of timers){state.timers.delete(id);timer.fn();}await settle();}
+ async function poll(delay=30000){const timers=[...state.timers.entries()].filter(([,v])=>v.ms===delay);assert.ok(timers.length,delay+'ms callbacks are scheduled');state.now+=delay;for(const [id,timer]of timers){state.timers.delete(id);timer.fn();}await settle();}
  function change(id,value){const el=$(id);if(typeof value==='boolean')el.checked=value;else el.value=value;el.dispatchEvent(new dom.window.Event('change',{bubbles:true}));}
  t.after(()=>{dom.window.dispatchEvent(new dom.window.Event('pagehide'));dom.window.close();Date.now=originalNow;for(const [name,descriptor]of original){if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name];}});
  async function mountNY(){nyPanel.innerHTML=nyHTML;bindNY();await settle();}

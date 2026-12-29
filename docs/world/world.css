@@ -160,3 +160,7 @@ main:has(#rankDrawer:not([hidden])){grid-template-columns:minmax(0,1fr) clamp(34
  #rankDrawer{position:fixed;z-index:8;right:0;top:93px;bottom:0;width:min(370px,100vw);box-sizing:border-box;box-shadow:-15px 0 60px #0008}
 }
 @media(max-width:830px){main:has(#rankDrawer:not([hidden])){grid-template-columns:1fr}#rankDrawer{top:78px}#rankToggle{font-size:11px;padding:4px 6px}#period{display:none}}
+
+#codexBar:not([hidden]){display:flex;align-items:center;justify-content:space-between;padding:0 13px 8px;gap:6px}
+#archive,#sortNews,#inside select{color:#ffab50;background:#111;border:1px solid #53402c;border-radius:4px;font:12px monospace;padding:6px;max-width:100%}
+#archive{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}

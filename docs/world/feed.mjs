@@ -40,14 +40,30 @@ if(!sample){
  document.getElementById('report')?.append(pair);
 }
 window.sessionFetch=(path,opts={})=>{
- if(!key||!/^\/(?:coverage\/[A-Z]{2}\/(?:local|us)|excerpts\/(?:abcnews|cnbc))$/.test(path))return Promise.reject(Error('Pair this PC'));
+ if(!key||!/^\/(?:codex|coverage\/[A-Z]{2}\/(?:local|us)|excerpts\/(?:abcnews|cnbc))$/.test(path))return Promise.reject(Error('Pair this PC'));
  return fetch(localOrigin+'/v1/news'+path,{...opts,headers:{Authorization:'Bearer '+key},credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'});
 };
 window.sessionWire=()=>{
  const stream=new EventTarget();
  const push=(name,data)=>stream.dispatchEvent(new MessageEvent(name,{data:JSON.stringify(data)}));
  const poll=createNewsPoller({sources:NEWS_SOURCES.filter(s=>!s.paused).map(s=>({...s,pollMs:60000})),loadSource:loadNewsSource,onResult:result=>push('source',result)});
- let stop,heartbeat;
+ let stop,heartbeat,pending;
+ async function brief(data){
+  pending?.abort();
+  if(data.hour?.version!==1){push('brief',data);return}
+  const request=pending=new AbortController();
+  while(!request.signal.aborted){
+   try{
+    const response=await window.sessionFetch('/codex',{signal:AbortSignal.any([request.signal,AbortSignal.timeout(12000)])});
+    if(response.ok){
+     const full=await response.json();
+     if(!request.signal.aborted)push('brief',full);
+     return;
+    }
+   }catch{}
+   await new Promise(resolve=>setTimeout(resolve,5000));
+  }
+ }
  function usePublic(){
   if(heartbeat)return;
   window.publicWire=true;
@@ -57,7 +73,7 @@ window.sessionWire=()=>{
  queueMicrotask(()=>{
   if(!key){usePublic();return}
   stop=connectLocalNews(key,{
-   onSource:data=>push('source',data),onBrief:data=>push('brief',data),
+   onSource:data=>push('source',data),onBrief:brief,
    onState(ok,discord){
     if(!ok){usePublic();return}
     window.publicWire=false;
@@ -66,6 +82,6 @@ window.sessionWire=()=>{
    }
   });
  });
- stream.close=()=>{stop?.();poll.stop();clearInterval(heartbeat)};
+ stream.close=()=>{pending?.abort();stop?.();poll.stop();clearInterval(heartbeat)};
  return stream;
 };
