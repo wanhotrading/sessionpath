@@ -134,3 +134,29 @@ body,.logo,.identity h1,.row b,.coverage b,.mapCard,.mapCard span,#inside,#summa
 .reviewing .wire{opacity:.23;filter:blur(3px)}
 .cinema #alert{width:min(410px,32vw)}
 @media(max-width:1000px){#alert,.cinema #alert{left:50%;top:auto;bottom:12px;transform:translateX(-50%);width:min(500px,94vw);max-height:46dvh;padding:15px;gap:10px}#openAlert strong{font-size:17px}#openAlert{font-size:13px;gap:7px}#alert footer{padding-top:9px}}
+
+#rankToggle{margin-left:auto;flex:none;color:#ffb254;font:750 12px Inter,sans-serif;border:1px solid #9c5d26;border-radius:6px;padding:5px 10px;background:#24190e}
+#rankToggle:hover,#rankToggle[aria-expanded=true]{background:#ffa23e;color:#111}
+main:has(#rankDrawer:not([hidden])){grid-template-columns:minmax(0,1fr) clamp(340px,30vw,490px) clamp(300px,23vw,390px)}
+#rankDrawer{min-height:0;overflow:auto;background:#101010;color:#faf8f3;border-left:1px solid #433525;padding:15px 16px;font:500 14px/1.45 Inter,"Microsoft JhengHei",sans-serif}
+#rankDrawer[hidden],.cinema #rankDrawer{display:none}
+.rankHead{display:flex;justify-content:space-between;align-items:center}
+.rankHead h2{font-size:18px;margin:0;letter-spacing:-.5px}
+#rankClose{font-size:24px;color:#ddd}
+#rankDrawer h3{border-top:1px solid #333;color:#ffaa46;font:700 12px Consolas,monospace;text-transform:uppercase;letter-spacing:.7px;padding-top:14px;margin:14px 0}
+#rankCount{font-size:21px}#rankRange{font:13px Consolas,monospace;color:#ccc}
+#rankDrawer p,#rankResult small{display:block;font-size:13px;color:#c4bfb8;margin:10px 0}
+#rankInput{width:100%;box-sizing:border-box;min-height:85px;padding:10px;color:#fff;background:#050505;border:1px solid #555;border-radius:8px;resize:vertical;margin-bottom:8px}
+#rankApply,#rankDownload,#rankClear{border-radius:7px;padding:9px 12px;background:#ffa138;color:#121212;font:750 13px Inter,sans-serif}
+#rankClear{margin-left:10px;background:#303030;color:#fff}
+#rankDownload:disabled{opacity:.48}
+#rankDrawer #rankStatus{color:#ffb65f}
+#rankResult button{width:100%;border-top:1px solid #39332d;text-align:left;padding:12px 4px;font-weight:650;line-height:1.45;overflow-wrap:anywhere}
+#rankResult button:hover{color:#ffab50}
+#rankResult p{color:white;overflow-wrap:anywhere}
+.reviewing #rankDrawer{visibility:hidden}
+@media(max-width:1240px){
+ main:has(#rankDrawer:not([hidden])){grid-template-columns:minmax(0,1fr) 370px}
+ #rankDrawer{position:fixed;z-index:8;right:0;top:93px;bottom:0;width:min(370px,100vw);box-sizing:border-box;box-shadow:-15px 0 60px #0008}
+}
+@media(max-width:830px){main:has(#rankDrawer:not([hidden])){grid-template-columns:1fr}#rankDrawer{top:78px}#rankToggle{font-size:11px;padding:4px 6px}#period{display:none}}

@@ -1,3 +1,4 @@
+import {setupRanking} from './rank.js';
 import {breakingReview,fullscreen} from './review.js';
 import {all,by,tag,highlight} from './geo.js';
 import {mount,flag} from './globe.js';
@@ -93,6 +94,7 @@ function country(c,tab='Profile',move=true){
  if(c.path)inside.append(link('Archived World Factbook ↗','https://github.com/factbook/factbook.json/blob/master/'+c.path));
  inside.append(el('p','Trade shares show exposure to changes in demand and supply. Lines connect leading export destinations and the U.S. where data is available.','note'));
 }
+const ranks=setupRanking({now,names,sample,open:story,refresh:()=>paint(true)});
 function row(i,mini=false){
  const b=btn('',()=>story(i),mini?'coverage':'row'+(i.id===active?.id?' active':''));
  b.dataset.id=i.id;const m=el('div','','meta'),c=by[i.ids[0]];
@@ -100,6 +102,8 @@ function row(i,mini=false){
  m.append(el('span',names[i.source]||i.source),el('time',time(i.at)+' · '+since(i.at)));
  const title=el('b');highlight(title,i);b.append(m,title);
  const tags=el('div','','tags');
+ const manual=ranks.get(i);
+ if(manual)tags.append(el('span','Codex #'+manual.rank,'ai'));
  if(i.urgent)tags.append(el('span','Breaking','hot'));
  if(i.pick)tags.append(el('span',(sample?'Sample':'Sol')+' · '+i.pick.level,'ai'));
  else if(i.impact?.brief)tags.append(el('span',sample?'Sample impact':'Sol analysis','ai'));
@@ -125,6 +129,8 @@ function story(i,move=true){
  if(i.detail)inside.append(el('p',i.detail));
  if(i.url)inside.append(link('Original report ↗',i.url));
  if(i.ids.length){block('Places mentioned');const div=el('div','','places');for(const id of i.ids)div.append(placeButton(by[id]));inside.append(div)}
+ const manual=ranks.get(i);
+ if(manual)block('Codex · #'+manual.rank,manual.note);
  if(i.analysis)block('Sol 6.2 · '+i.analysis.category,i.analysis.assets.join(' · ')||'No clear instrument link.');
  if(i.pick)block((sample?'Illustrative':'Sol 6.2')+' · '+i.pick.level+' · '+i.pick.assets.join(' / '),i.pick.why);
  if(i.change)block('Signal to verify','“'+i.change.toLowerCase()+'” appears in this headline. Check for an update or denial from the original source.');
@@ -214,7 +220,7 @@ function update(){
  $('period').textContent=end?(now()-end>3700000?date(end)+' ':'')+time(end-3600000)+'–'+time(end)+' ET':'';
  $('summary').textContent=hour?.brief?.summary||({empty:'No headlines in the previous hour.',pending:'Sol is reviewing the previous hour…',unavailable:'Brief unavailable. The wire continues to update.',limited:'Analysis limit reached.'}[hour?.status]||(window.publicWire?'Public wire · Connect this PC for Discord and Sol analysis.':'Waiting for the next brief.'));
  if(fallback().length)$('summary').textContent='No Sol brief · Wire highlights · '+fallback().map(i=>window.newsText(i.title)).join('   /   ');
- review.update(items,sample);
+ ranks.update(items);review.update(items,sample);
  for(const i of items)known.add(i.id);
  if(known.size>6000){const current=new Set(items.map(i=>i.id));for(const id of known)if(!current.has(id)){known.delete(id);arrivals.delete(id)}}
  first=false;paint();
