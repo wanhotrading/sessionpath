@@ -79,6 +79,14 @@ export function setupNewsDesk() {
   let hour=null, impacts=new Map(), latestImpact=null;
   try {privateKey=sessionStorage.getItem(pairedKey)||localStorage.getItem(pairedKey)||'';}catch{}
   const {trigger} = ticker;
+  const launch=element('button','sp-news-open','News ↗');
+  launch.type='button';
+  launch.id='world-news-launch';
+  launch.title='Open SessionPath World News in a new tab';
+  launch.addEventListener('click',()=>window.open(new URL('./world/',import.meta.url).href,'_blank'));
+  trigger.textContent='Alerts';
+  trigger.parentElement.style.gridTemplateColumns='auto auto minmax(0, 1fr) auto';
+  trigger.before(launch);
   trigger.setAttribute('aria-haspopup', 'dialog');
   trigger.setAttribute('aria-controls', 'news-desk');
   trigger.setAttribute('aria-expanded', 'false');

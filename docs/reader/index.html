@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SessionPath · News Reader</title>
+<link rel="icon" href="mark.png"><link rel="stylesheet" href="reader.css">
+</head>
+<body>
+<header class="top">
+  <a class="identity" href="../world/" title="Return to world map"><img src="mark.png" width="36" height="36" alt=""><h1>SessionPath</h1><span class="beta">Globe</span></a>
+  <label class="search"><i data-icon="search"></i><input id="query" type="search" placeholder="Search headlines" aria-label="Search headlines" maxlength="150" autocomplete="off"><kbd>/</kbd></label>
+  <div class="modes" aria-label="News mode" role="group"><button id="live" aria-pressed="true">Live</button><button id="sample" aria-pressed="false">Sample</button></div>
+  <div class="connections"><button id="health" aria-expanded="false" aria-controls="report"><span class="led"></span><span id="feedStatus">Connecting</span><i data-icon="down"></i></button>
+  <div id="report" hidden><strong>News sources</strong><div id="sources"></div><button id="retry">Reconnect</button></div></div>
+  <time id="clock"></time>
+</header>
+<div id="sampleBanner" hidden>Sample session · Illustrative headlines and analysis</div>
+<div id="notice" role="status" hidden></div>
+<section id="overview" aria-label="Hourly brief">
+  <div class="overviewLabel"><b><i data-icon="pulse"></i> Hourly brief</b><time id="interval"></time></div>
+  <p id="summary">Checking the latest completed hour…</p>
+  <div id="activity"><div id="bars"></div><div><span>Last 60 min</span><b id="volume"></b></div></div>
+  <button aria-label="Collapse hourly brief" title="Collapse hourly brief" id="collapse" aria-expanded="true"><i data-icon="up"></i></button>
+</section>
+<main>
+<section class="feed" aria-label="Headline list">
+  <div class="tools">
+    <div class="tabs" role="group" aria-label="Browse news">
+      <button data-tab="all" aria-pressed="true">All news <span id="count"></span></button>
+      <button data-tab="breaking" aria-pressed="false"><i data-icon="bolt"></i>Breaking</button>
+      <button data-tab="saved" aria-pressed="false"><i data-icon="save"></i>Saved</button>
+    </div>
+    <label class="filter"><i data-icon="filter"></i><span id="sourceName">All sources</span><select id="source" aria-label="Source"><option value="">All sources</option></select></label>
+  </div>
+  <div class="listWrap"><button id="newItems" hidden></button><div id="list" tabindex="-1"></div></div>
+</section>
+<section class="reader" aria-label="Story details">
+  <div class="readerBar">
+    <button class="mobile" id="back"><i data-icon="left"></i> Headlines</button>
+    <span class="desktop" id="position"></span>
+    <button id="prev" aria-label="Newer story" title="Newer story (↑)"><i data-icon="up"></i></button>
+    <button id="next" aria-label="Older story" title="Older story (↓)"><i data-icon="down"></i></button>
+    <div class="spacer"></div>
+    <button id="size" title="Change text size" aria-label="Change text size">Aa</button>
+    <button id="copy" title="Copy headline and link" aria-label="Copy headline and link"><i data-icon="copy"></i></button>
+    <button id="bookmark" title="Save story" aria-label="Save story" aria-pressed="false"><i data-icon="save"></i></button>
+  </div>
+  <div id="story" tabindex="-1"></div>
+</section>
+</main>
+<div id="popup" hidden><button id="alertOpen"></button><button id="dismiss" aria-label="Dismiss alert"><i data-icon="x"></i></button></div>
+<div id="toast" role="status"></div>
+<script type="module" src="../world/feed.mjs"></script><script type="module" src="reader.mjs"></script>
+</body></html>

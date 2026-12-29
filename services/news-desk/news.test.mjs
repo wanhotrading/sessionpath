@@ -87,7 +87,8 @@ test('signed-only worker, high effort, no tools, no replays, bounded output, iso
   const send=async (url,options)=>{
     calls++;const payload=JSON.parse(options.body);assert.equal(url,'https://api.openai.com/v1/responses');
     assert.equal(payload.model,'gpt-6.2-sol');assert.equal(payload.reasoning.effort,'high');assert.equal(payload.store,false);
-    assert.ok(!payload.tools);assert.ok(payload.max_output_tokens<=2800);
+    assert.ok(!payload.tools);assert.equal(payload.max_output_tokens,3209); // 3,200 base plus one classification
+    assert.equal(newsRequest('hourly',Array(400).fill(data.rows[0])).max_output_tokens,6800);
     return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:'{"summary":"test"}'}]}]});
   };
   const data={kind:'hourly',issued:now,end,rows:[['financialjuice',end-30000,'Noise']]};
@@ -96,7 +97,7 @@ test('signed-only worker, high effort, no tools, no replays, bounded output, iso
   assert.equal((await check({...data,issued:now-100000})).status,400);
   assert.equal((await check({...data,rows:[['dot',end,'Oops']]})).status,400);
   assert.equal(calls,0);assert.equal((await check(data)).status,200);assert.equal((await check(data)).status,429);assert.equal(calls,1);
-  assert.deepEqual(newsRequest('breaking',[]).text.format.schema.required,['summary','markets','currencies','headwinds','tailwinds','uncertainty']);
+  assert.deepEqual(newsRequest('breaking',[]).text.format.schema.required,['summary','crude','indices','markets','currencies','headwinds','tailwinds','uncertainty','picks','classifications']);
   for(let i=0;i<6;i++)assert.ok(await reserveNews(db,{kind:'breaking',hash:String(i)},now+i*25000));
   assert.equal(await reserveNews(db,{kind:'breaking',hash:'new'},now+180000),false);
   assert.equal(await reserveNews(db,{kind:'breaking',hash:'0'},now+7200000),false);
@@ -109,4 +110,14 @@ test('private relay checks origins, credentials and returns a push stream',async
   const r=await fetch(url,{headers:{Authorization:'Bearer pair'}});
   assert.equal(r.status,200);const reader=r.body.getReader();
   assert.match(new TextDecoder().decode((await reader.read()).value),/event: hello/);await reader.cancel();
+});
+
+test('publisher routes require pairing and reject arbitrary URLs',async t=>{
+  const relay=newsRelay({readKey:'sample',pairedKey:'pair',port:0});t.after(()=>relay.close());
+  const base='http://127.0.0.1:'+await relay.listen()+'/v1/news/';
+  assert.equal((await fetch(base+'coverage/JP/us')).status,401);
+  const headers={Authorization:'Bearer pair'};
+  assert.equal((await fetch(base+'excerpts/custom',{headers})).status,404);
+  assert.equal((await fetch(base+'coverage/JP/us?url=x',{headers})).status,404);
+  assert.equal((await fetch(base+'coverage/JP/local',{headers:{...headers,Origin:'https://example.org'}})).status,403);
 });

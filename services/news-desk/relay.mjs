@@ -48,6 +48,14 @@ export function newsRelay({readKey,pairedKey,port=4187}) {
       return res.end(JSON.stringify({discord,hour:brief.hour?.status,end:brief.hour?.end,impacts:brief.impacts?.map(i=>i.status),
         sources:[...sources.values()].map(({source,items})=>[source.id,source.status,items.length,source.latestAt])}));
     }
+    const region=req.url.match(/^\/v1\/news\/coverage\/([A-Z]{2})\/(local|us)$/);
+    const summary=req.url.match(/^\/v1\/news\/excerpts\/(abcnews|cnbc)$/);
+    if(region||summary){
+      res.setHeader('Content-Type','application/json');
+      const pending=region?import('./coverage.mjs').then(m=>m.coverage(region[1],region[2]==='us'))
+        :import('./excerpts.mjs').then(m=>m.excerpts(summary[1]));
+      return pending.then(data=>res.end(JSON.stringify(data))).catch(()=>deny(503));
+    }
     if(req.url!=='/v1/news/events')return deny(404);
     if(clients.size>=12)return deny(503);
     res.writeHead(200,{'Content-Type':'text/event-stream','Connection':'keep-alive'});
