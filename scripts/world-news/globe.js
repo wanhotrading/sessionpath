@@ -15,14 +15,38 @@ export function mount(onSelect,onOpen,onStop){
  const box=$('stage'),base=$('sphere'),top=$('topLayer'),bg=base.getContext('2d'),ctx=top.getContext('2d'),cards=$('cards'),tip=$('tip');
  const world=feature(atlas,atlas.objects.countries),low=feature(rough,rough.objects.countries);
  const plates=makePlates(world,low,all,by,flag,()=>schedule());
- const night=illumination(()=>schedule());
+ const night=illumination(()=>{schedule();cacheFlight()});
+ let flying=false,flightMap,cacheTask,flightPixels,featured=false;
+ // Composite the stable layers once per solar update. While travelling only
+ // the camera changes, so the entire map needs just one texture lookup.
+ function cacheFlight(){
+  if(!pixels||!night.pixels||cacheTask)return;
+  cacheTask=true;
+  plates.ready.then(()=>{
+   const prepare=()=>{
+    if(motion||flying){setTimeout(prepare,300);return}
+    const surface=flightMap??document.createElement('canvas');
+    const size=2048;
+    surface.width=size;surface.height=size/2;
+    const g=surface.getContext('2d',{willReadFrequently:true});
+    g.drawImage(tex,0,0,size,size/2);
+    g.fillStyle='#04153139';g.fillRect(0,0,size,size/2);
+    plates.atlas(g,geoEquirectangular().scale(size/(2*Math.PI)).translate([size/2,size/4]),size,size/2);
+    g.drawImage(night.canvas,0,0,size,size/2);
+    flightPixels=new Uint32Array(g.getImageData(0,0,size,size/2).data.buffer);
+    flightMap=surface;cacheTask=false;
+   };
+   if(window.requestIdleCallback)window.requestIdleCallback(prepare,{timeout:1200});else setTimeout(prepare,100);
+  });
+ }
  const shade=document.createElement('canvas'),sh=shade.getContext('2d');
- let urgent=false;
+ let urgent=false,flagsReady=false,announced=false;
+ plates.ready.then(()=>{flagsReady=true;schedule()});
  const picker=document.createElement('canvas').getContext('2d');
  const tex=document.createElement('canvas'),texture=tex.getContext('2d',{willReadFrequently:true}),img=new Image();
  const tw=4096,th=2048;tex.width=tw;tex.height=th;
  let pixels,w,h,dpr=1,p,r,x,y,lon=wrap(sunAt(Date.now())[0]+62),lat=19,zoom=1,flat=false,country,hover,head,groups=[],pinPoints=[],pending=false,motion=false,timeout,frame,links=[],lift=false;
- img.onload=()=>{texture.drawImage(img,0,0,tw,th);pixels=new Uint32Array(texture.getImageData(0,0,tw,th).data.buffer);schedule()};
+ img.onload=()=>{texture.drawImage(img,0,0,tw,th);pixels=new Uint32Array(texture.getImageData(0,0,tw,th).data.buffer);schedule();cacheFlight()};
  img.src=window.earthSrc||'earth.jpg';
  const center=()=>[lon,lat];
  const visible=pos=>flat||geoDistance(pos,center())<1.544;
@@ -44,7 +68,8 @@ export function mount(onSelect,onOpen,onStop){
   if(stroke){ctx.lineWidth=width;ctx.strokeStyle=stroke;ctx.stroke()}
  }
  function globe(){
-  const scale=motion?.59:Math.min(dpr,1.42),W=Math.round(w*scale),H=Math.round(h*scale);
+  const fast=flying&&flightMap;
+  const scale=fast?Math.min(.65,Math.sqrt(190000/(w*h))):motion?.59:Math.min(dpr,1.42),W=Math.round(w*scale),H=Math.round(h*scale);
   if(base.width!==W||base.height!==H){base.width=W;base.height=H}
   bg.setTransform(1,0,0,1,0,0);bg.clearRect(0,0,W,H);
   bg.scale(scale,scale);
@@ -65,13 +90,16 @@ export function mount(onSelect,onOpen,onStop){
   let shadow;
   if(flat&&pixels){
    const left=x-r*Math.PI,topY=y+r*(lat*rad-Math.PI/2),sw=r*2*Math.PI;
-   for(let k=-1;k<=1;k++)bg.drawImage(tex,left+(k-lon/360)*sw,topY,sw,sw/2);
+   for(let k=-1;k<=1;k++)bg.drawImage(fast||tex,left+(k-lon/360)*sw,topY,sw,sw/2);
   }else if(pixels){
    const R=r*scale,X=x*scale,Y=y*scale,s=Math.sin(lat*rad),c=Math.cos(lat*rad);
    const l=Math.max(0,Math.floor(X-R)),t=Math.max(0,Math.floor(Y-R)),width=Math.min(W,Math.ceil(X+R))-l,height=Math.min(H,Math.ceil(Y+R))-t;
    if(width>0&&height>0){
-    const layer=bg.createImageData(width,height),out=new Uint32Array(layer.data.buffer);
-    const veil=night.pixels?bg.createImageData(width,height):null,over=veil&&new Uint32Array(veil.data.buffer);
+    // Reuse a viewport-sized buffer as the projected sphere grows and shrinks.
+    if(fast&&(!globe.flight||globe.flight.width!==W||globe.flight.height!==H))globe.flight=bg.createImageData(W,H);
+    const layer=fast?globe.flight:bg.createImageData(width,height),out=new Uint32Array(layer.data.buffer);
+    if(fast)out.fill(0);
+    const veil=!fast&&night.pixels?bg.createImageData(width,height):null,over=veil&&new Uint32Array(veil.data.buffer);
     for(let j=0;j<height;j++){
      const v=(Y-t-j-.5)/R,a=1-v*v;if(a<=0)continue;
      const half=Math.sqrt(a)*R;
@@ -79,24 +107,26 @@ export function mount(onSelect,onOpen,onStop){
       const u=(i+l+.5-X)/R,z=Math.sqrt(Math.max(0,a-u*u));
       const tx=(tw*(.5+lon/360+Math.atan2(u,z*c-v*s)/(2*Math.PI)))&(tw-1);
       const ty=Math.min(th-1,th*(.5-Math.asin(clamp(v*c+z*s,-1,1))/Math.PI)|0);
-      out[j*width+i]=pixels[ty*tw+tx];
+      out[j*layer.width+i]=fast?flightPixels[(ty>>1)*2048+(tx>>1)]:pixels[ty*tw+tx];
       if(over)over[j*width+i]=night.pixels[ty*tw+tx];
      }
     }
     if(!globe.buf)globe.buf=document.createElement('canvas');
-    const b=globe.buf;b.width=width;b.height=height;b.getContext('2d').putImageData(layer,0,0);
+    const b=globe.buf;if(b.width!==layer.width||b.height!==layer.height){b.width=layer.width;b.height=layer.height}b.getContext('2d').putImageData(layer,0,0);
     if(veil){
      if(shade.width!==width||shade.height!==height){shade.width=width;shade.height=height}
      sh.putImageData(veil,0,0);shadow=[shade,l/scale,t/scale,width/scale,height/scale];
     }
-    bg.drawImage(b,l/scale,t/scale,width/scale,height/scale);
+    bg.drawImage(b,0,0,width,height,l/scale,t/scale,width/scale,height/scale);
    }
   }
   bg.fillStyle=flat?'#03122d55':'#04153139';bg.fillRect(0,0,w,h);
-  plates.project(p,flat,x,w,h,motion);
-  plates.paint(bg,zoom);
+  if(!fast){
+   plates.project(p,flat,x,w,h,motion);
+   plates.paint(bg,zoom);
+  }
   if(shadow)bg.drawImage(...shadow);
-  if(flat&&night.pixels){
+  if(!fast&&flat&&night.pixels){
    const left=x-r*Math.PI,top=y+r*(lat*rad-Math.PI/2),sw=r*2*Math.PI;
    for(let k=-1;k<=1;k++)bg.drawImage(night.canvas,left+(k-lon/360)*sw,top,sw,sw/2);
   }
@@ -118,7 +148,7 @@ export function mount(onSelect,onOpen,onStop){
     const [ax,ay]=p(b.pos);ctx.fillStyle='#ffdc7a';ctx.beginPath();ctx.arc(ax,ay,4,0,7);ctx.fill();label(b.n,ax,ay-13);
    }
   }
-  plates.solid(ctx,country,true,urgent);ctx.restore();
+  plates.solid(ctx,country,true,urgent,featured);ctx.restore();
   if(visible(country.pos)){
    const pt=p(country.pos);
    label(country.n.toUpperCase(),pt[0],pt[1]-14);
@@ -136,7 +166,12 @@ export function mount(onSelect,onOpen,onStop){
   overlay();
  };
  function overlay(){
-  ctx.clearRect(0,0,w,h);pinPoints=[];outline();
+  ctx.clearRect(0,0,w,h);pinPoints=[];
+  if(flying&&flightMap){
+   if(cards.childElementCount){cards.replaceChildren();cards.dataset.key=''}
+   return;
+  }
+  outline();
   if(document.body.classList.contains('cinema')||document.body.classList.contains('reviewing'))return;
   const used=[],chosen=[];
   const minY=matchMedia('(max-width:830px)').matches?48:65;
@@ -174,6 +209,11 @@ export function mount(onSelect,onOpen,onStop){
    }
    if(best){used.push([best.left,best.topY]);chosen.push(best)}
   }
+  if(!head&&!country&&!motion){
+   ctx.save();ctx.globalCompositeOperation='destination-over';
+   for(const q of chosen)plates.solid(ctx,q.c,false,false,true);
+   ctx.restore();
+  }
   const key=chosen.map(o=>[o.c.id,o.i.id,o.left,o.topY,o.cw,o.color,o.i.title].join('|')).join();
   if(cards.dataset.key!==key){
    cards.dataset.key=key;
@@ -194,7 +234,10 @@ export function mount(onSelect,onOpen,onStop){
 
  function schedule(fast=false){
   if(fast){hover=null;tip.hidden=true;motion=true;clearTimeout(timeout);timeout=setTimeout(()=>{motion=false;schedule()},140)}
-  if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;setup();globe();overlay()});
+  if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;setup();globe();overlay();
+   if(!announced&&w&&h&&pixels&&night.pixels&&flagsReady&&!motion&&!flying){
+    announced=true;window.dispatchEvent(new Event('world-painted'));
+   }});
  }
  function resize(){
   w=box.clientWidth;h=box.clientHeight;dpr=Math.min(devicePixelRatio||1,2);
@@ -203,19 +246,28 @@ export function mount(onSelect,onOpen,onStop){
  new ResizeObserver(resize).observe(box);resize();
  function fly(c,level){
   cancelAnimationFrame(frame);const a=lon,b=lat,dl=wrap(c.pos[0]-a),z=zoom,start=performance.now();
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // A pending refresh (panel closing or map mode changing) must not render
+  // the detailed world directly before the first animated frame.
+  flying=!reduced;
   function move(t){
-   const f=matchMedia('(prefers-reduced-motion: reduce)').matches?1:clamp((t-start)/620,0,1),v=f*f*(3-2*f);
-   lon=wrap(a+dl*v);lat=b+(c.pos[1]-b)*v;zoom=z+(level-z)*v;schedule(f<1);
+   const f=reduced?1:clamp((t-start)/620,0,1),v=f*f*(3-2*f);
+   lon=wrap(a+dl*v);lat=b+(c.pos[1]-b)*v;zoom=z+(level-z)*v;
+   flying=f<1;
+   if(!flying){clearTimeout(timeout);motion=false}
+   schedule(flying);
    if(f<1)frame=requestAnimationFrame(move);
   }frame=requestAnimationFrame(move);
  }
  const pointers=new Map();let last,dragged=false,pinch=0;
  const point=e=>{const r=top.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
  function hit(a,b){
+  if(flying)return null;
   const place=plates.hit(picker,a,b);
   return place||pinPoints.find(q=>Math.hypot(q.a-a,q.b-b)<8)?.c;
  }
  top.onpointerdown=e=>{
+  if(flying){flying=false;schedule()}
   onStop();cancelAnimationFrame(pointerFrame);cancelAnimationFrame(frame);tip.hidden=true;hover=null;top.setPointerCapture(e.pointerId);
   last=point(e);pointers.set(e.pointerId,last);dragged=pointers.size>1;pinch=0;
  };
@@ -226,7 +278,7 @@ export function mount(onSelect,onOpen,onStop){
    if(e.pointerType==='touch'||motion)return;
    cancelAnimationFrame(pointerFrame);
    pointerFrame=requestAnimationFrame(()=>{
-    if(pointers.size)return;
+    if(pointers.size||flying)return;
     const c=hit(a,b);tip.hidden=!c;
     if(c){
      tip.textContent=c.n+' · '+(groups.find(g=>g[0]===c)?.[1].length||0)+' stories';
@@ -245,7 +297,7 @@ export function mount(onSelect,onOpen,onStop){
  top.onpointerleave=()=>{cancelAnimationFrame(pointerFrame);tip.hidden=true;hover=null;if(p)overlay()};
  top.onpointerup=e=>{pointers.delete(e.pointerId);last=[...pointers.values()][0];if(!dragged){const c=hit(...point(e));if(c)onSelect(c)}};
  top.onpointercancel=()=>pointers.clear();
- const change=k=>{onStop();cancelAnimationFrame(frame);zoom=clamp(zoom*k,.7,28);schedule(true)};
+ const change=k=>{flying=false;onStop();cancelAnimationFrame(frame);zoom=clamp(zoom*k,.7,28);schedule(true)};
  top.onwheel=e=>{
   e.preventDefault();const [a,b]=point(e),before=p.invert([a,b]);
   change(Math.exp(clamp(-e.deltaY*.0016,-.43,.43)));setup();
@@ -260,11 +312,12 @@ export function mount(onSelect,onOpen,onStop){
   head=active;const m=new Map();
   for(const i of rows)for(const id of i.ids){if(!m.has(id))m.set(id,[]);m.get(id).push(i)}
   groups=[...m].map(([id,rows])=>[by[id],rows]).sort(([a],[b])=>Number(active?.ids.includes(b.id)||false)-Number(active?.ids.includes(a.id)||false));
-  cards.dataset.key='!';if(p)overlay();
+  cards.dataset.key='!';if(p&&!flying)overlay();
  },focus(c,level=1.6,connections=[],selected=true){
-  lift=selected;
+  featured=!!c&&!!head;
+  lift=selected||featured;
   country=c;hover=null;links=connections;tip.hidden=true;
   if(c){fly(c,flat?Math.max(level*2.1,1):level)}
-  else schedule();
- },breaking(value,c){urgent=value;country=c;hover=null;lift=!!c;links=[];schedule()},refresh:schedule};
+  else{cancelAnimationFrame(frame);flying=false;schedule()}
+ },breaking(value,c){urgent=value;featured=false;country=c;hover=null;lift=!!c;links=[];schedule()},refresh:schedule};
 }

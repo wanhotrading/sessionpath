@@ -24,8 +24,8 @@ new ResizeObserver(stars).observe($('stars'));
 const map=mount(c=>country(c),i=>story(i),stop);
 function stop(){clearInterval(tour);tour=0;$('tour').textContent='▷  News tour';$('tour').setAttribute('aria-pressed','false')}
 function openPanel(){clearTimeout(coverageTimer);epoch++;panel.hidden=false;inside.replaceChildren();panel.scrollTop=0;map.refresh()}
-function close(reset=false){
- clearTimeout(coverageTimer);epoch++;panel.hidden=true;profile=null;active=null;page='';stop();map.focus(null);map.set(shown);if(reset)map.reset();
+function close(reset=false,redraw=true){
+ clearTimeout(coverageTimer);epoch++;panel.hidden=true;profile=null;active=null;page='';stop();map.focus(null);if(redraw)map.set(shown);if(reset)map.reset();
  list.querySelector('.active')?.classList.remove('active');
 }
 $('close').onclick=()=>close(true);$('reset').onclick=()=>close(true);
@@ -252,7 +252,7 @@ $('health').onclick=()=>$('status').hidden=!$('status').hidden;
 $('summary').onclick=()=>{close();openPanel();block('Hourly brief · '+$('period').textContent,$('summary').textContent);if(fallback().length){block('From the wire','Keyword matches from the previous hour. These headlines have no AI ranking.');inside.querySelector('p').textContent='Sol brief unavailable.';for(const i of fallback())inside.append(row(i,true))}else for(const i of items.filter(x=>x.pick))inside.append(row(i,true))};
 
 $('about').onclick=()=>{
- close();openPanel();block('Reading the map','Drag to spin or pan. Scroll or pinch to zoom. Flags show through at 60% opacity. Hover to see a solid flag. Select a country for its background and the Local and U.S. reports tabs. News tour follows the latest mapped stories. On opening, review breaking headlines from the last hour. Auto spin controls camera movement. Sunlight follows UTC. Night lights are NASA’s 2016 composite.');
+ close();openPanel();block('Reading the map','Drag to spin or pan. Scroll or pinch to zoom. Flags show through at 60% opacity. Hover to see a solid flag. Select a country for its background and the Local and U.S. reports tabs. White borders mark featured stories. News tour follows the latest mapped stories. On opening, review breaking headlines from the last hour. Auto spin controls camera movement. Sunlight follows UTC. Night lights are NASA’s 2016 composite.');
  block('Coverage','Pins mark country mentions inferred from headline text, including capitals and selected institutions. Locations are approximate. Unmatched headlines stay in the list. The list can include older stories. Times use New York time.');
  block('Signals','Gold terms, market tags and change words come from local rules. Sol labels identify AI analysis from the hourly and breaking feed. Priority prioritizes crude, indices, breaking stories, Sol picks and possible changes within each hour of age. No price feed is connected.');
  block('Country data','Historical trade figures and group memberships come from archived sources. Partner shares are rounded. Local coverage uses publisher domains or local editions. U.S. coverage searches selected U.S. outlets. Boundaries are illustrative.');
@@ -261,10 +261,10 @@ $('about').onclick=()=>{
 };
 $('tour').onclick=()=>{
  if(tour){stop();return}
- close();let index=0;
+ close(false,false);let index=0;
  function advance(){
   const rows=shown.filter(i=>i.ids.length);if(!rows.length){stop();return}
-  active=rows[index++%rows.length];map.set(shown,active);map.focus(by[active.ids[0]],1.55,[],false);
+  active=rows[index++%rows.length];map.focus(by[active.ids[0]],1.55);map.set(shown,active);
   for(const b of list.children)if(b.dataset.id){b.classList.toggle('active',b.dataset.id===active.id);if(b.dataset.id===active.id)b.scrollIntoView({block:'nearest'})}
  }
  $('tour').textContent='Ⅱ  Pause tour';$('tour').setAttribute('aria-pressed','true');tour=setInterval(advance,8000);advance();

@@ -103,7 +103,7 @@ export function makePlates(world,low,all,by,flag,refresh){
   for(const s of paths)ctx.stroke(s.path);
   ctx.restore();
  }
- function solid(ctx,c,selected,urgent=false){
+ function solid(ctx,c,selected,urgent=false,featured=false){
   if(!c)return;
   for(const s of paths){
    if(s.id!==c.id)continue;
@@ -116,6 +116,12 @@ export function makePlates(world,low,all,by,flag,refresh){
     for(let i=0;i<amount;i++){ctx.translate(0,-Math.min(1,amount-i));ctx.fill(s.path,'evenodd')}
    }
    artwork(ctx,s,1);
+   if(featured&&!urgent){
+    ctx.shadowColor='white';ctx.shadowBlur=10;ctx.lineJoin='round';
+    ctx.strokeStyle='#ffffffb0';ctx.lineWidth=3.8;ctx.stroke(s.path);
+    ctx.shadowBlur=3;ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke(s.path);
+    ctx.restore();continue;
+   }
    if(urgent){ctx.shadowColor='#ff1616';ctx.shadowBlur=12;ctx.strokeStyle='#ff1500';ctx.lineWidth=5;ctx.stroke(s.path)}
    ctx.lineWidth=urgent?2.7:selected?1.75:1.4;ctx.strokeStyle=urgent?'#ff413b':selected?'#ffce78':'#fff4ce';ctx.stroke(s.path);
    ctx.restore();
@@ -127,5 +133,11 @@ export function makePlates(world,low,all,by,flag,refresh){
    if(ctx.isPointInPath(s.path,x,y,'evenodd'))return by[s.id];
   }
  }
- return {project,paint,solid,hit};
+ // Build flight artwork without replacing the interactive hit-test geometry.
+ function atlas(ctx,p,w,h){
+  const saved=paths;
+  try{project(p,true,w/2,w,h,true);paint(ctx,1)}
+  finally{paths=saved}
+ }
+ return {project,paint,solid,hit,atlas,ready:Promise.allSettled(loaded)};
 }

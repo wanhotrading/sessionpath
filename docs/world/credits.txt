@@ -644,3 +644,4 @@ these additional rights are granted in this License in order to meet the
 terms of this License.
 
 Night lights from NASA Earth Observatory, Black Marble 2016 (0.1 degree global composite), https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/. Solar position based on NOAA Global Monitoring Division equations.
+Opening photograph — Europe at Night, NASA Earth Observatory / ISS Crew Earth Observations Facility, Johnson Space Center, ISS070-E-75895. https://science.nasa.gov/earth/earth-observatory/europe-at-night-152693/
