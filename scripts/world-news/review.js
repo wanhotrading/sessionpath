@@ -3,7 +3,7 @@ export function breakingReview({show,render,finish,now}){
  const $=id=>document.getElementById(id);
  let queue=[],index=0,previous,opening=true;
  const seen=new Set(),active=()=>queue[index];
- const locked=[document.querySelector('header'),$('brief'),document.querySelector('main')];
+ const locked=[document.querySelector('header'),$('brief'),document.querySelector('.wire')];
  function draw(move){
   const row=active();if(!row)return;
   if(move)show(row);
@@ -48,14 +48,15 @@ export function breakingReview({show,render,finish,now}){
   active
  };
 }
-export function fullscreen(map){
+export function fullscreen(map,onDisplay){
  const button=document.getElementById('full');
  function display(on){
+  if(document.body.classList.contains('cinema')===on)return;
   document.body.classList.toggle('cinema',on);
   button.setAttribute('aria-pressed',String(on));
   button.title=on?'Exit fullscreen (Esc)':'Fullscreen globe';
   button.setAttribute('aria-label',button.title);
-  map.refresh();
+  map.refresh();onDisplay(on);
  }
  button.onclick=async()=>{
   if(document.body.classList.contains('cinema')){

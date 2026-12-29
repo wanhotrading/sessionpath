@@ -1,8 +1,8 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SessionPath · World News</title><link rel="icon" href="mark.png"><link rel="stylesheet" href="world.css?v=orbit3">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SessionPath · World News</title><link rel="icon" href="mark.png"><link rel="stylesheet" href="world.css?v=alerts4">
 <link rel="preload" as="image" href="orbit.jpg" fetchpriority="high">
 <link rel="preload" as="image" href="earth.jpg">
 <link rel="preload" as="image" href="night.jpg">
-<link rel="modulepreload" href="world.js?v=orbit3"></head>
+<link rel="modulepreload" href="world.js?v=alerts4"></head>
 <body><div id="orbit" role="status" aria-label="Loading SessionPath World News">
 <canvas aria-hidden="true"></canvas>
 <div class="sunrise"></div><div class="horizon"></div>
@@ -20,6 +20,7 @@
 <div id="motion"><button id="auto" aria-pressed="true" title="Move to breaking stories automatically">Auto spin</button><button id="tour" aria-pressed="false">▷  News tour</button></div>
 <div class="controls"><button id="full" aria-pressed="false" title="Fullscreen globe" aria-label="Fullscreen globe"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5"/></svg></button><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button><button id="reset" title="Reset view" aria-label="Reset view">⟲</button></div>
 <div id="legend"><span>In the news</span><span>Breaking / high</span><button id="showCards" aria-controls="cards" aria-expanded="true">Hide cards</button><button id="about">Map info</button></div>
+<div id="autoDisplay"><button id="cinemaStory" aria-controls="panel"></button><button id="cinemaPause">Resume tour</button></div>
 <aside id="panel" hidden><button id="close" aria-label="Close panel">×</button><div id="inside"></div></aside></section>
 <section class="wire"><div class="wireHead"><h1>World headlines <small id="count"></small></h1><select id="source" aria-label="News source"><option value="">All sources</option></select></div>
 <div id="codexBar" hidden><button id="archive"></button><select id="sortNews" aria-label="Sort headlines"><option value="">Newest</option><option value="score">Importance</option><option value="asset">Instrument</option><option>CL</option><option>Brent</option><option>NQ</option><option>ES</option><option>Bonds</option><option>DXY</option><option>FX</option><option>Gold</option></select></div>
@@ -37,7 +38,7 @@
 <button id="rankApply">Apply rankings</button><button id="rankClear" hidden>Clear</button>
 <p id="rankStatus" role="status">Rankings stay in this tab until you reload.</p>
 <div id="rankResult"></div></aside></main>
-<section id="alert" hidden role="dialog" aria-modal="true" aria-label="Breaking news">
-<div id="openAlert" aria-live="polite"></div>
-<footer><span id="progress"></span><button id="nextAlert">Next →</button></footer></section>
-<script type="module" src="./feed.mjs?v=codex2"></script><script type="module" src="./world.js?v=orbit3"></script></body></html>
+<section id="alert" hidden role="dialog" aria-modal="false" aria-label="Breaking news">
+<button id="openAlert" aria-live="polite" aria-controls="panel"></button>
+<footer><span id="progress"></span><button id="detailsAlert" aria-controls="panel">Details</button><button id="nextAlert">Next →</button></footer></section>
+<script type="module" src="./feed.mjs?v=codex2"></script><script type="module" src="./world.js?v=alerts4"></script></body></html>
