@@ -25,7 +25,7 @@ test('a heartbeat preserves frozen opens and does not repeat forecast applicatio
 });
 
 test('Replay blocks live writes and resumes when switched off',async t=>{
- const h=await harness(t);h.$('replay-toggle').checked=true;await h.start();assert.equal(h.status(),'Failed to fetch');assert.equal(h.state.submits,0);assert.equal(h.$('price').value,'777');assertNoSuccessFeedback(h);
+ const h=await harness(t);h.$('replay-toggle').checked=true;await h.start();assert.equal(h.status(),'Paused');assert.equal(h.state.submits,0);assert.equal(h.$('price').value,'777');assertNoSuccessFeedback(h);
  h.change('replay-toggle',false);await settle();assert.equal(h.state.submits,1);assert.equal(h.$('price').value,'100');assert.equal(h.status(),'Connected');
 });
 
@@ -38,7 +38,7 @@ for(const mode of ['stale','old-ready-timestamp','wrong-market','wrong-date','un
  const h=await harness(t,{response:state=>{
   if(mode==='network')throw new TypeError('Failed to fetch');if(mode==='unauthorized')return new Response('{}',{status:401});
   const body=structuredClone(state.body);if(mode==='stale')body.status='stale';if(mode==='old-ready-timestamp')body.packet.observed_at='2026-11-03T13:25:00.000Z';if(mode==='wrong-market')body.packet.market='NQ';if(mode==='wrong-date')body.packet.session_date='2026-11-02';if(mode==='waiting'){body.status='waiting';body.packet=null;body.receivedAt=null;}return Response.json(body);
- }});await h.start();assert.equal(h.$('price').value,'777');assert.equal(h.$('ny-price').value,'777');assert.equal(h.state.submits,0);assert.equal(h.state.positionApplies,0);assert.equal(h.status(),'Failed to fetch');assertNoSuccessFeedback(h);
+ }});await h.start();assert.equal(h.$('price').value,'777');assert.equal(h.$('ny-price').value,'777');assert.equal(h.state.submits,0);assert.equal(h.state.positionApplies,0);assert.equal(h.status(),mode==='waiting'?'Waiting for checkpoint':'Failed to fetch');assertNoSuccessFeedback(h);
 });
 
 for(const readKey of [null,'short'])test('missing or malformed saved credential never makes an anonymous private request ('+readKey+')',async t=>{
@@ -46,7 +46,7 @@ for(const readKey of [null,'short'])test('missing or malformed saved credential 
 });
 
 test('context change during fetch discards the old response before applying a fresh request',async t=>{
- let complete;const h=await harness(t,{response:state=>state.calls.length===1?new Promise(resolve=>{complete=resolve;}):Response.json(state.body)});await h.start();h.change('asof','05:00');complete(Response.json(h.state.body));await settle();assert.equal(h.state.submits,0);assert.equal(h.$('price').value,'777');await h.poll();assert.equal(h.state.submits,1);assert.equal(h.$('range-high').value,'103');
+ let complete;const h=await harness(t,{response:state=>state.calls.length===1?new Promise(resolve=>{complete=resolve;}):Response.json(state.body)});await h.start();h.change('asof','05:00');complete(Response.json(h.state.body));await settle();assert.equal(h.state.submits,0);assert.equal(h.$('price').value,'777');await h.poll(5000);assert.equal(h.state.submits,1);assert.equal(h.$('range-high').value,'103');
 });
 
 test('manual Decision time survives automatic polls',async t=>{

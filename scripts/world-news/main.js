@@ -14,7 +14,7 @@ const since=t=>{let v=Math.floor((now()-t)/60000);return !t?'—':v<1?'Now':v<60
 const money=v=>v<1?'$'+Math.round(v*1000)+'K':v>=1000?'$'+(v/1000).toFixed(2)+'B':'$'+v.toFixed(1)+'M';
 const names={cnbc:'CNBC',financialjuice:'FinancialJuice',official:'Official',dot:'Dot',wallstreetcn:'WallstreetCN',abcnews:'ABC News'};
 const arrivals=new Map(),feeds=new Map(),reports=new Map(),known=new Set(),panel=$('panel'),inside=$('inside'),list=$('list');
-let items=[],shown=[],hour,impacts=[],connected=false,discord='Connecting',first=true,active,profile,page='',filter='',tour,timer,coverageTimer,epoch=0,repaint,flat=false;
+let historyHours=[],items=[],shown=[],hour,impacts=[],connected=false,discord='Connecting',first=true,active,profile,page='',filter='',tour,timer,coverageTimer,epoch=0,repaint,flat=false;
 function stars(){
  const b=$('stars'),w=b.width=b.clientWidth,h=b.height=b.clientHeight,g=b.getContext('2d');
  let seed=92;const random=()=>((seed=seed*16807%2147483647)/2147483647);
@@ -103,6 +103,7 @@ function row(i,mini=false){
  const title=el('b');highlight(title,i);b.append(m,title);
  const tags=el('div','','tags');
  const manual=ranks.get(i);
+ if(i.codex)tags.append(el('span',i.codex.score+' / 100 · '+i.codex.assets.join(' · '),'ai'));
  if(manual)tags.append(el('span','Codex #'+manual.rank,'ai'));
  if(i.urgent)tags.append(el('span','Breaking','hot'));
  if(i.pick)tags.append(el('span',(sample?'Sample':'Sol')+' · '+i.pick.level,'ai'));
@@ -130,6 +131,11 @@ function story(i,move=true){
  if(i.url)inside.append(link('Original report ↗',i.url));
  if(i.ids.length){block('Places mentioned');const div=el('div','','places');for(const id of i.ids)div.append(placeButton(by[id]));inside.append(div)}
  const manual=ranks.get(i);
+ if(i.codex){
+  const a=i.codex;
+  block('Codex · '+a.score+' / 100 · '+a.category,[a.novelty+' · group '+a.group,a.assets.join(' / '),a.direction,a.confidence+' confidence'].join(' · '));
+  for(const key of ['mechanism','immediate','delayed','headwinds','tailwinds','invalidate'])block(key,a[key]);
+ }
  if(manual)block('Codex · #'+manual.rank,manual.note);
  if(i.analysis)block('Sol 6.2 · '+i.analysis.category,i.analysis.assets.join(' · ')||'No clear instrument link.');
  if(i.pick)block((sample?'Illustrative':'Sol 6.2')+' · '+i.pick.level+' · '+i.pick.assets.join(' / '),i.pick.why);
@@ -153,6 +159,11 @@ function paint(reset=false){
  shown=items.filter(i=>(!source||i.source===source)&&(!filter||(filter==='Priority'?i.urgent||i.pick||i.change||i.assets.includes('Crude')||i.assets.includes('Indices'):i.assets.includes(filter)))&&
   [i.title,window.newsText(i.title),...i.assets,...i.ids.map(id=>by[id].n),names[i.source]].join(' ').toLowerCase().includes(q));
  if(filter==='Priority')shown.sort((a,b)=>Math.floor((now()-a.at)/3600000)-Math.floor((now()-b.at)/3600000)||score(b)-score(a)||b.at-a.at);
+ const sort=$('sortNews').value;
+ if(sort&&!$('codexBar').hidden){
+  const priority=i=>sort==='score'?0:sort==='asset'?(i.codex?.assets[0]||'~'):Number(!i.codex?.assets.includes(sort));
+  shown.sort((a,b)=>String(priority(a)).localeCompare(String(priority(b)))||(b.codex?.score??-1)-(a.codex?.score??-1)||b.at-a.at);
+ }
  const anchor=!reset&&list.scrollTop>2&&[...list.children].find(n=>n.offsetTop+n.offsetHeight>list.scrollTop),off=anchor?anchor.offsetTop-list.scrollTop:0;
  const previous=list.firstChild?.dataset?.id;
  $('count').textContent=shown.length;
@@ -208,24 +219,30 @@ const review=breakingReview({now,render:renderAlert,show(i){
  if(follow)map.reset();
 }});
 function update(){
+ const ranked=new Map((hour?.ranked||[]).map(v=>[JSON.stringify([v.source,v.id,v.at,v.title]),v]));
+ $('codexBar').hidden=!hour?.completed;
+ if(hour?.completed)$('archive').textContent='Codex · '+date(hour.completed)+' '+time(hour.completed)+' ET ▾';
  const labels=new Map([...(hour?.brief?.classifications||[]),...impacts.slice().reverse().flatMap(a=>a.brief?.classifications||[])].map(t=>[t.title.toLowerCase(),t]));
  const picks=[...impacts,...(hour?[hour]:[])].flatMap(a=>a.brief?.picks||[]),old=active;
  items=[...feeds.values()].flat().map(i=>{
   const at=Date.parse(i.publishedAt),impact=impacts.find(a=>a.items?.some(t=>t.id===i.id)),pick=picks.find(t=>t.source===i.source&&t.at===at&&t.title===i.title.replace(/https?:\/\/\S+|<[@#][^>]*>/gu,'').replace(/\s+/gu,' ').trim().slice(0,500));
   const analysis=labels.get(i.title.replace(/https?:\/\/\S+|<[@#][^>]*>/gu,'').replace(/\s+/gu,' ').trim().slice(0,500).toLowerCase());
   const update=i.title.match(/\b(correction|revised|revises|withdraws|denies|suspends|resumes|reopens|halts|shuts down|closes|ceasefire|blocks|invades|declares war|shuts|outage|sanctions|disrupted|disruption|delays|reroutes|mobilizes|evacuates|emergency|strike|explosion|suspension|shutdown|escalation|attack|missile|airstrike|embargo|withdrawal|cancels|redirects)\b/i);
-  return tag({...i,at,analysis,age:since(at),impact,urgent:sample?i.urgent:!!(breakingTopic(i)||impact),change:update?update[0].toUpperCase():''},pick);
+  const codex=ranked.get(JSON.stringify([i.source,i.id,at,i.title]));
+  const tagged=tag({...i,at,codex,analysis,age:since(at),impact,urgent:sample?i.urgent:!!(breakingTopic(i)||impact),change:update?update[0].toUpperCase():''},pick);
+  if(codex)tagged.terms=[...new Set([...codex.terms,...tagged.terms])];
+  return tagged;
  }).filter(i=>i.at).sort((a,b)=>b.at-a.at);
  const end=hour?.end;
  $('period').textContent=end?(now()-end>3700000?date(end)+' ':'')+time(end-3600000)+'–'+time(end)+' ET':'';
- $('summary').textContent=hour?.brief?.summary||({empty:'No headlines in the previous hour.',pending:'Sol is reviewing the previous hour…',unavailable:'Brief unavailable. The wire continues to update.',limited:'Analysis limit reached.'}[hour?.status]||(window.publicWire?'Public wire · Connect this PC for Discord and Sol analysis.':'Waiting for the next brief.'));
+ $('summary').textContent=hour?.brief?.summary||({empty:'No headlines in the previous hour.',pending:'Sol is reviewing the previous hour…',unavailable:'Brief unavailable. The wire continues to update.',limited:'Analysis limit reached.'}[hour?.status]||(window.publicWire?'Public wire · Connect this PC for Discord and private analysis.':'Waiting for the next brief.'));
  if(fallback().length)$('summary').textContent='No Sol brief · Wire highlights · '+fallback().map(i=>window.newsText(i.title)).join('   /   ');
  ranks.update(items);review.update(items,sample);
  for(const i of items)known.add(i.id);
  if(known.size>6000){const current=new Set(items.map(i=>i.id));for(const id of known)if(!current.has(id)){known.delete(id);arrivals.delete(id)}}
  first=false;paint();
  const current=items.find(i=>i.id===old?.id);
- if(current&&page==='story'&&JSON.stringify([current.impact,current.pick,current.analysis])!==JSON.stringify([old.impact,old.pick,old.analysis])){
+ if(current&&page==='story'&&JSON.stringify([current.impact,current.pick,current.analysis,current.codex])!==JSON.stringify([old.impact,old.pick,old.analysis,old.codex])){
   const scroll=panel.scrollTop;story(current,false);panel.scrollTop=scroll;
  }
  status();
@@ -241,7 +258,7 @@ function status(){
   const t=new Date(s.fetchedAt).getTime();$('status').append(el('div',(names[id]||id)+' · '+(s.status!=='ok'?'Unavailable':stale(s)?'Stale':quiet(s)?'Quiet 30m+ · last push':id==='financialjuice'?'Last push':'Checked')+(t?' · '+time(t,true)+' ET':'')+' · '+(feeds.get(id)?.length||0)));
  }
  if(window.wirePair)$('status').append(window.wirePair);
- if(!sample)$('status').append(el('div','Sol brief · '+(hour?.status||'waiting')));
+ if(!sample)$('status').append(el('div',(hour?.completed?'Codex brief · ':'Sol brief · ')+(hour?.status||'waiting')));
  $('status').append(el('p',sample?'No live alerts or AI calls.':'Website feeds poll every minute. Discord pushes updates. Publication and provider delays vary.'));
 }
 function tick(){
@@ -249,7 +266,24 @@ function tick(){
  if(!sample&&connected&&Date.now()-timer>45000){connected=false;status()}
 }
 $('health').onclick=()=>$('status').hidden=!$('status').hidden;
-$('summary').onclick=()=>{close();openPanel();block('Hourly brief · '+$('period').textContent,$('summary').textContent);if(fallback().length){block('From the wire','Keyword matches from the previous hour. These headlines have no AI ranking.');inside.querySelector('p').textContent='Sol brief unavailable.';for(const i of fallback())inside.append(row(i,true))}else for(const i of items.filter(x=>x.pick))inside.append(row(i,true))};
+$('sortNews').onchange=()=>paint(true);
+function showHour(entry){
+ close();openPanel();
+ const select=el('select');
+ select.setAttribute('aria-label','Hourly archive');
+ for(const h of historyHours)select.append(new Option(date(h.end)+' · '+time(h.end-3600000)+'–'+time(h.end)+' ET',h.end));
+ select.value=entry.end;
+ select.onchange=()=>showHour(historyHours.find(h=>h.end===Number(select.value)));
+ inside.append(select);
+ block('Codex · '+new Date(entry.completed).toISOString(),entry.brief.summary);
+ for(const [k,label] of Object.entries({top:'Top developments',changes:'Since the prior hour',oil:'WTI / Brent',indices:'NQ / ES',ratesFX:'Bonds / DXY / FX',risks:'Risks and delayed effects',watch:'Next hour'})){
+  if(k==='top'){block(label);for(const t of entry.brief.top)inside.append(el('p',t));if(!entry.brief.top.length)inside.append(el('p','No material developments identified.'))}
+  else block(label,entry.brief[k]);
+ }
+ block('Collection status',entry.coverage.map(x=>x.source+' · '+x.status).join(' / ')||'No polling record for this hour');
+}
+$('archive').onclick=()=>showHour(hour);
+$('summary').onclick=()=>{if(hour?.completed)return showHour(hour);close();openPanel();block('Hourly brief · '+$('period').textContent,$('summary').textContent);if(fallback().length){block('From the wire','Keyword matches from the previous hour. These headlines have no AI ranking.');inside.querySelector('p').textContent='Sol brief unavailable.';for(const i of fallback())inside.append(row(i,true))}else for(const i of items.filter(x=>x.pick))inside.append(row(i,true))};
 
 $('about').onclick=()=>{
  close();openPanel();block('Reading the map','Drag to spin or pan. Scroll or pinch to zoom. Flags show through at 60% opacity. Hover to see a solid flag. Select a country for its background and the Local and U.S. reports tabs. White borders mark featured stories. News tour follows the latest mapped stories. On opening, review breaking headlines from the last hour. Auto spin controls camera movement. Sunlight follows UTC. Night lights are NASA’s 2016 composite.');
@@ -307,7 +341,7 @@ if(sample){
  const stream=window.sessionWire?window.sessionWire():new EventSource('/events');
  for(const event of ['hello','heartbeat'])stream.addEventListener(event,e=>{timer=Date.now();connected=true;discord=JSON.parse(e.data).discord;status()});
  stream.addEventListener('source',e=>{const {source:s,items:rows}=JSON.parse(e.data);reports.set(s.id,s);if(rows.length||s.status==='ok'||!feeds.has(s.id))ingest(s.id,rows);clearTimeout(repaint);repaint=setTimeout(update,120)});
- stream.addEventListener('brief',e=>{const d=JSON.parse(e.data);hour=d.hour;impacts=d.impacts||[];clearTimeout(repaint);update()});
+ stream.addEventListener('brief',e=>{const d=JSON.parse(e.data);historyHours=d.history||[];hour=d.hour;impacts=d.impacts||[];clearTimeout(repaint);update()});
  stream.onerror=()=>{connected=false;status();if(first)$('summary').textContent='Waiting for SessionPath News on this PC. Retrying automatically.'};
  window.addEventListener('pagehide',()=>stream.close());window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});paint();
 }

@@ -10,6 +10,11 @@ export function newsRelay({readKey,pairedKey,port=4187}) {
     if(res.destroyed || res.writableLength>4*1024*1024){res.destroy();clients.delete(res);return;}
     res.write('event: '+event+'\ndata: '+JSON.stringify(data)+'\n\n');
   }
+  function notice(){
+    if(brief.hour?.version!==1)return brief;
+    const {ranked,...hour}=brief.hour;
+    return {hour,impacts:[]};
+  }
   function broadcast(event,data){for(const res of clients)send(res,event,data);}
   const server=createServer((req,res)=>{
     res.setHeader('Cache-Control','no-store');
@@ -56,20 +61,24 @@ export function newsRelay({readKey,pairedKey,port=4187}) {
         :import('./excerpts.mjs').then(m=>m.excerpts(summary[1]));
       return pending.then(data=>res.end(JSON.stringify(data))).catch(()=>deny(503));
     }
+    if(req.url==='/v1/news/codex'&&brief.hour?.version===1){
+      res.setHeader('Content-Type','application/json');
+      return res.end(JSON.stringify(brief));
+    }
     if(req.url!=='/v1/news/events')return deny(404);
     if(clients.size>=12)return deny(503);
     res.writeHead(200,{'Content-Type':'text/event-stream','Connection':'keep-alive'});
     res.on('close',()=>clients.delete(res));clients.add(res);
     send(res,'hello',{discord});
     for(const result of sources.values())send(res,'source',result);
-    send(res,'brief',brief);
+    send(res,'brief',notice());
   });
   const timer=setInterval(()=>broadcast('heartbeat',{discord}),15000);timer.unref();
   return {
     listen:()=>new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',()=>resolve(server.address().port));}),
     close(){clearInterval(timer);server.closeAllConnections();server.close();},
     status(value){discord=value;broadcast('heartbeat',{discord});},
-    push(value){brief=value;broadcast('brief',brief);},
+    push(value){brief=value;broadcast('brief',notice());},
     source(result){
       const {source}=result;
       // The browser derives link labels. Do not stream the old rule engine's evidence blobs.

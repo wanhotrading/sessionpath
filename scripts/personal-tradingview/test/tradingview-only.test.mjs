@@ -2,16 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {harness,settle,READ_KEY,mainIDs,nyIDs,assertNoSuccessFeedback} from './frontend-harness.mjs';
 
-test('only Auto-fill and the two-state status remain below Decision time',async t=>{
+test('only Auto-fill and the feed status remain below Decision time',async t=>{
  const h=await harness(t),row=h.$('personal-auto-fill-row');assert.equal(h.$('scenario-form').querySelector('.planning-bar').nextElementSibling,row);assert.equal(h.primary().textContent,'Auto-fill');assert.equal(h.primary().type,'button');assert.equal(row.querySelectorAll('button').length,1);assert.equal(row.querySelectorAll('input,select,details,a').length,0);
- assert.equal(h.doc.querySelectorAll('#personal-tradingview,.tv-connect,.tv-disconnect,.tv-follow,.tv-setup-links').length,0);assert.equal(h.doc.querySelectorAll('[aria-label="TradingView private read key"],[aria-label="TradingView personal webhook URL"]').length,0);assert.equal(h.status(),'Failed to fetch');assert.equal(h.state.calls.length,0);
+ assert.equal(h.doc.querySelectorAll('#personal-tradingview,.tv-connect,.tv-disconnect,.tv-follow,.tv-setup-links').length,0);assert.equal(h.doc.querySelectorAll('[aria-label="TradingView private read key"],[aria-label="TradingView personal webhook URL"]').length,0);assert.equal(h.status(),'Checking');assert.equal(h.state.calls.length,0);
 });
 
 test('fresh03:00 delivery waits and automatically applies03:05 without exposing setup or technical status',async t=>{
  const h=await harness(t),ready=structuredClone(h.state.body);h.state.now=Date.parse('2026-11-03T08:02:00Z');h.state.body={...ready,status:'waiting',receivedAt:'2026-11-03T08:00:01Z',packet:{...ready.packet,observed_at:'2026-11-03T08:00:00Z',sent_at:'2026-11-03T08:00:00Z',snapshots:[]}};
  await h.start();assert.equal(h.status(),'Connected');assert.equal(h.$('price').value,'777');assertNoSuccessFeedback(h);
  h.state.now=Date.parse('2026-11-03T08:05:10Z');h.state.body={...ready,receivedAt:'2026-11-03T08:05:01Z',packet:{...ready.packet,observed_at:'2026-11-03T08:05:00Z',sent_at:'2026-11-03T08:05:00Z',snapshots:[ready.packet.snapshots[0]]}};
- await h.poll();assert.equal(h.status(),'Connected');assert.equal(h.$('range-high').value,'102');assert.equal(h.state.submits,1);assert.equal(h.state.audioStarts,3);
+ await h.poll(5000);assert.equal(h.status(),'Connected');assert.equal(h.$('range-high').value,'102');assert.equal(h.state.submits,1);assert.equal(h.state.audioStarts,3);
 });
 
 test('Auto-fill retries just after the boundary and applies the true 03:00 open',async t=>{

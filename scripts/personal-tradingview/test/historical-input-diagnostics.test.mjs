@@ -65,7 +65,7 @@ test('saved archive input rejection remains fail-closed and keeps the compatible
 });
 
 test('successful source preference and exact returned inputs are unchanged',async()=>{
- assert.equal(new URL(ASSISTANT_HISTORY_URL).searchParams.get('v'),'history-backfill-20261108');
+ assert.equal(new URL(ASSISTANT_HISTORY_URL).searchParams.get('v'),'chart-lookback-20261127');
  const f=feedFixture(),record=historicalFeedRecord(f.body,f.request);let supplementCalls=0,feedCalls=0;
  const actual=await loadHistoricalForecast({...options,request:f.request,archive:record,loadSupplement:async()=>{supplementCalls++;return empty;},fetchImpl:async()=>{feedCalls++;return Response.json(f.body);}});
  assert.equal(actual,record);assert.equal(supplementCalls,0);assert.equal(feedCalls,0);
