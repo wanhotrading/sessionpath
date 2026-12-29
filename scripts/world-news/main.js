@@ -22,7 +22,7 @@ function stars(){
 }
 new ResizeObserver(stars).observe($('stars'));
 const map=mount(c=>country(c),i=>story(i),stop);
-let resumeTour=false,tourIndex=0;
+let resumeTour=false,tourIndex=0,tourStory;
 function stop(){$('cinemaPause').textContent='Resume tour';clearInterval(tour);tour=0;$('tour').textContent='▷  News tour';$('tour').setAttribute('aria-pressed','false')}
 function openPanel(){clearTimeout(coverageTimer);epoch++;panel.hidden=false;inside.replaceChildren();panel.scrollTop=0;map.refresh()}
 function close(reset=false,redraw=true){
@@ -116,7 +116,7 @@ function row(i,mini=false){
 }
 function story(i,move=true){
  stop();profile=null;page='story';active=i;openPanel();map.set(shown,i);
- if(move)map.focus(by[i.ids[0]]||null,review.active()?alertZoom(by[i.ids[0]]):1.8);
+ if(move&&(!review.active()||follow||review.active().id!==i.id))map.focus(by[i.ids[0]]||null,review.active()?alertZoom(by[i.ids[0]]):1.8);
  for(const b of list.children)b.classList.toggle('active',b.dataset.id===i.id);
  inside.append(el('small',(names[i.source]||i.source)+' · '+date(i.at)+' · '+time(i.at,true)+' ET'));
  const h=el('h2');highlight(h,i);inside.append(h);
@@ -199,7 +199,7 @@ fullscreen(map,on=>{
  if(!tour)startTour();
 });
 $('cinemaPause').onclick=()=>tour?stop():startTour();
-$('cinemaStory').onclick=()=>{if(active)story(active)};
+$('cinemaStory').onclick=()=>{if(tourStory)story(items.find(i=>i.id===tourStory.id)||tourStory)};
 $('openAlert').onclick=$('detailsAlert').onclick=()=>{
  const row=review.active();
  if(row){story(row);$('close').focus({preventScroll:true})}
@@ -316,7 +316,7 @@ function startTour(){
    $('cinemaStory').disabled=true;$('cinemaStory').textContent='Waiting for mapped headlines…';
    if(!document.body.classList.contains('cinema'))stop();return;
   }
-  active=rows[tourIndex++%rows.length];const c=by[active.ids[0]];
+  tourStory=active=rows[tourIndex++%rows.length];const c=by[active.ids[0]];
   $('cinemaStory').disabled=false;
   $('cinemaStory').replaceChildren(el('small',c.n+'   /   '+time(active.at,true)+' ET'),el('strong',active.title));
   map.set(shown,active);map.focus(c,alertZoom(c));
