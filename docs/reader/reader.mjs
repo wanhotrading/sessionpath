@@ -4,7 +4,7 @@ import {breakingTopic} from './news-breaking.mjs';
 const $=id=>document.getElementById(id);
 function el(type,cls='',value=''){
  const node=document.createElement(type);
- node.className=cls; node.textContent=value;
+ node.className=cls; node.textContent=window.newsText(value);
  return node;
 }
 const paths={
@@ -89,7 +89,7 @@ function paint(resetView=false){
  const focus=document.activeElement.closest('.row')?.dataset.id,markFocus=document.activeElement.classList.contains('mark');
  const prev=new Set(shown.map(i=>i.id));
  const words=query.value.toLowerCase().trim().split(/\s+/);
- const matched=items.filter(i=>(!source.value||i.source===source.value)&&words.every(w=>[i.title,brand(i.source),...(i.categories||[]),...(i.markets||[])].join(' ').toLowerCase().includes(w)));
+ const matched=items.filter(i=>(!source.value||i.source===source.value)&&words.every(w=>[i.title,window.newsText(i.title),brand(i.source),...(i.categories||[]),...(i.markets||[])].join(' ').toLowerCase().includes(w)));
  shown=matched.filter(i=>tab==='all'||(tab==='breaking'?i.urgent:saved.has(i.id)));
  $('count').textContent=matched.length;
  $('sourceName').textContent=source.value?brand(source.value):'All sources';

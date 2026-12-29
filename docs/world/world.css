@@ -34,7 +34,7 @@ nav [aria-pressed=true],.tabs .active,#new{background:var(--gold);color:black}
 #brief{background:#101010;padding:0 17px 0 0;gap:12px;font-size:14px;border-color:#38332c}
 #brief strong{background:#ff921d;color:#000;padding:0 17px;align-self:stretch;min-height:36px}
 #period{color:#ffaf53}#summary{border-color:#454545;padding-left:12px}
-#stage{background:radial-gradient(ellipse at center,#20170d,#060504 63%,#000 88%);border-color:#343434}
+#stage{background:radial-gradient(ellipse at center,#081123,#020408 63%,#000 88%);border-color:#343434}
 #sphere{filter:saturate(.82) contrast(1.05)}
 #stars{filter:grayscale(1) sepia(.7)}
 input,#tour,.controls,#legend,#tip,#status,.finder>div,#panel,#alert{background:#090909f7;border:1px solid #444;color:#f7f5ef;box-shadow:0 6px 20px #0008}
@@ -99,3 +99,38 @@ body,.logo,.identity h1,.row b,.coverage b,.mapCard b,#inside,#summary,#alert,#f
 @media(max-width:830px){#motion{right:9px;top:9px}#alert{left:50%;bottom:14px}}
 @media(max-width:660px){#motion{top:49px}#motion button{height:28px}.logo img{width:26px;height:26px}}
 @media(max-width:515px){.logo{font-size:0}}
+
+/* SessionPath matte glass and consistent Traditional Chinese fallback */
+body,.logo,.identity h1,.row b,.coverage b,.mapCard,.mapCard span,#inside,#summary,#alert,#openAlert,#find,#search,.reader,.pick,.top,.identity,.story,.title,.pick .title,.lead,.block p,#popup,.row mark,.row span:lang(zh){
+ font-family:Inter,"PingFang TC","Microsoft JhengHei UI","Microsoft JhengHei","Noto Sans TC",sans-serif;
+ font-synthesis:none
+}
+.row b mark,.mapCard span mark,.title mark,#inside h2 mark{font:inherit}
+.row b,.pick .title{font-size:15px;font-weight:650;line-height:1.47}
+.mapCard,#panel,#alert,#tip,#status,#matches,#popup,.finder>div{
+ border-radius:16px;background:linear-gradient(140deg,rgba(52,46,40,.76),rgba(13,13,15,.88) 60%),rgba(12,11,10,.45);
+ backdrop-filter:blur(16px) saturate(108%);-webkit-backdrop-filter:blur(16px) saturate(108%);
+ border:1px solid #fff3;box-shadow:inset 0 1px #ffffff17,0 10px 28px #0007
+}
+.mapCard{border-radius:14px;border-top:1px solid color-mix(in srgb,var(--accent) 68%,#ffffff20);padding-inline:12px}
+.mapCard:hover{background:#231f19df;border-color:#ffad57}
+#full{display:grid;place-items:center}
+.cinema header,.cinema #brief,.cinema .wire,.cinema .finder,.cinema #motion,.cinema #legend,.cinema #panel,.cinema .controls button:not(#full),.cinema #cards,.reviewing #cards,.reviewing .finder,.reviewing #motion,.reviewing #legend,.reviewing .controls,.reviewing #tip{display:none!important}
+.cinema main,.cinema #stage{position:fixed;inset:0;display:block;width:100vw;height:100dvh;border:0}
+.cinema .controls{position:fixed;top:18px;right:18px;bottom:auto;border-radius:12px;opacity:.58}
+.cinema .controls:hover,.cinema .controls:focus-within{opacity:1}
+.cinema #full svg{transform:rotate(180deg)}
+#alert{display:flex;flex-direction:column;align-items:stretch;left:calc(100% - 26px);width:min(410px,36vw);top:50%;bottom:auto;transform:translate(-100%,-50%);max-height:80dvh;padding:20px;gap:16px;border-radius:21px;border:1px solid #ff9b7a57;box-shadow:inset 0 1px #fff2,0 15px 45px #0009}
+#alert[hidden]{display:none}
+#alert footer{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #fff2;padding-top:13px}
+#progress,#openAlert small{font:750 11px Inter,sans-serif;letter-spacing:.65px;text-transform:uppercase;color:#ffad59;display:flex;align-items:center;gap:7px}
+#progress{color:#ff8174}
+#nextAlert{border:0;background:#ffa33e;color:#1c1105;padding:9px 19px;font:750 14px Inter,sans-serif;border-radius:11px}
+#nextAlert:hover{background:#ffc684}
+#openAlert{line-height:1.5;font-size:14px;overflow:auto;gap:12px;flex:1 1 auto}
+#openAlert strong{font-size:21px;letter-spacing:-.45px}
+#openAlert .abstract{display:block;color:#d5d4d4}
+#openAlert span:not(.abstract){grid-template-columns:75px 1fr}
+.reviewing .wire{opacity:.23;filter:blur(3px)}
+.cinema #alert{width:min(410px,32vw)}
+@media(max-width:1000px){#alert,.cinema #alert{left:50%;top:auto;bottom:12px;transform:translateX(-50%);width:min(500px,94vw);max-height:46dvh;padding:15px;gap:10px}#openAlert strong{font-size:17px}#openAlert{font-size:13px;gap:7px}#alert footer{padding-top:9px}}

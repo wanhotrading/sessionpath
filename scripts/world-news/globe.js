@@ -1,3 +1,4 @@
+import {illumination,sunAt} from './solar.js';
 import {geoPath,geoOrthographic,geoEquirectangular,geoDistance} from 'd3-geo';
 import {feature} from 'topojson-client';
 import atlas from 'world-atlas/countries-50m.json';
@@ -14,10 +15,13 @@ export function mount(onSelect,onOpen,onStop){
  const box=$('stage'),base=$('sphere'),top=$('topLayer'),bg=base.getContext('2d'),ctx=top.getContext('2d'),cards=$('cards'),tip=$('tip');
  const world=feature(atlas,atlas.objects.countries),low=feature(rough,rough.objects.countries);
  const plates=makePlates(world,low,all,by,flag,()=>schedule());
+ const night=illumination(()=>schedule());
+ const shade=document.createElement('canvas'),sh=shade.getContext('2d');
+ let urgent=false;
  const picker=document.createElement('canvas').getContext('2d');
  const tex=document.createElement('canvas'),texture=tex.getContext('2d',{willReadFrequently:true}),img=new Image();
  const tw=4096,th=2048;tex.width=tw;tex.height=th;
- let pixels,w,h,dpr=1,p,r,x,y,lon=25,lat=25,zoom=1,flat=false,country,hover,head,groups=[],pinPoints=[],pending=false,motion=false,timeout,frame,links=[],lift=false;
+ let pixels,w,h,dpr=1,p,r,x,y,lon=wrap(sunAt(Date.now())[0]+62),lat=19,zoom=1,flat=false,country,hover,head,groups=[],pinPoints=[],pending=false,motion=false,timeout,frame,links=[],lift=false;
  img.onload=()=>{texture.drawImage(img,0,0,tw,th);pixels=new Uint32Array(texture.getImageData(0,0,tw,th).data.buffer);schedule()};
  img.src=window.earthSrc||'earth.jpg';
  const center=()=>[lon,lat];
@@ -31,6 +35,7 @@ export function mount(onSelect,onOpen,onStop){
    lat=clamp(lat,-Math.max(0,90-(h-60)/2/r/rad),Math.max(0,90-(h-60)/2/r/rad));
    p=geoEquirectangular().rotate([-lon,0]).center([0,lat]);
   }else p=geoOrthographic().rotate([-lon,-lat]).clipAngle(90);
+  base.setAttribute('aria-label', 'Earth centered at '+lat.toFixed(2)+', '+lon.toFixed(2)+' · Zoom '+zoom.toFixed(2));
   p.scale(r).translate([x,y]).precision(.35);
  }
  function trace(obj,fill,stroke,width=1){
@@ -44,11 +49,20 @@ export function mount(onSelect,onOpen,onStop){
   bg.setTransform(1,0,0,1,0,0);bg.clearRect(0,0,W,H);
   bg.scale(scale,scale);
   if(!flat){
-   const g=bg.createRadialGradient(x,y,r*.95,x,y,r*1.17);
-   for(const [n,c] of [[0,'#ff970d'],[.22,'#ffb546ff'],[.26,'#ff90177a'],[.36,'#f96b0d42'],[.58,'#eb5a0017'],[1,'#bf460000']])g.addColorStop(n,c);
+   // A short blue scattering falloff outside the limb, attenuated on the night side.
+   const g=bg.createRadialGradient(x,y,r*.998,x,y,r*1.115);
+   for(const [n,c] of [[0,'#e3faff'],[.038,'#9bdeff'],[.095,'#4aa8ffbf'],[.21,'#2585fe72'],[.5,'#1460e527'],[1,'#0c4ade00']])g.addColorStop(n,c);
    bg.fillStyle=g;bg.fillRect(0,0,w,h);
+   const [sunLon,sunLat]=sunAt(Date.now()),dl=(sunLon-lon)*rad;
+   const dx=Math.sin(dl)*Math.cos(sunLat*rad);
+   const dy=Math.cos(sunLat*rad)*Math.cos(dl)*Math.sin(lat*rad)-Math.sin(sunLat*rad)*Math.cos(lat*rad);
+   const d=Math.max(.01,Math.hypot(dx,dy)),ax=r*dx/d,ay=r*dy/d;
+   const mask=bg.createLinearGradient(x-ax,y-ay,x+ax,y+ay);
+   mask.addColorStop(0,'#0004');mask.addColorStop(.43,'#0007');mask.addColorStop(.6,'#000e');mask.addColorStop(1,'#000');
+   bg.globalCompositeOperation='destination-in';bg.fillStyle=mask;bg.fillRect(0,0,w,h);bg.globalCompositeOperation='source-over';
   }
   bg.save();bg.beginPath();geoPath(p,bg)({type:'Sphere'});bg.clip();bg.fillStyle='#123453';bg.fillRect(0,0,w,h);
+  let shadow;
   if(flat&&pixels){
    const left=x-r*Math.PI,topY=y+r*(lat*rad-Math.PI/2),sw=r*2*Math.PI;
    for(let k=-1;k<=1;k++)bg.drawImage(tex,left+(k-lon/360)*sw,topY,sw,sw/2);
@@ -57,6 +71,7 @@ export function mount(onSelect,onOpen,onStop){
    const l=Math.max(0,Math.floor(X-R)),t=Math.max(0,Math.floor(Y-R)),width=Math.min(W,Math.ceil(X+R))-l,height=Math.min(H,Math.ceil(Y+R))-t;
    if(width>0&&height>0){
     const layer=bg.createImageData(width,height),out=new Uint32Array(layer.data.buffer);
+    const veil=night.pixels?bg.createImageData(width,height):null,over=veil&&new Uint32Array(veil.data.buffer);
     for(let j=0;j<height;j++){
      const v=(Y-t-j-.5)/R,a=1-v*v;if(a<=0)continue;
      const half=Math.sqrt(a)*R;
@@ -65,23 +80,31 @@ export function mount(onSelect,onOpen,onStop){
       const tx=(tw*(.5+lon/360+Math.atan2(u,z*c-v*s)/(2*Math.PI)))&(tw-1);
       const ty=Math.min(th-1,th*(.5-Math.asin(clamp(v*c+z*s,-1,1))/Math.PI)|0);
       out[j*width+i]=pixels[ty*tw+tx];
+      if(over)over[j*width+i]=night.pixels[ty*tw+tx];
      }
     }
     if(!globe.buf)globe.buf=document.createElement('canvas');
     const b=globe.buf;b.width=width;b.height=height;b.getContext('2d').putImageData(layer,0,0);
+    if(veil){
+     if(shade.width!==width||shade.height!==height){shade.width=width;shade.height=height}
+     sh.putImageData(veil,0,0);shadow=[shade,l/scale,t/scale,width/scale,height/scale];
+    }
     bg.drawImage(b,l/scale,t/scale,width/scale,height/scale);
    }
   }
   bg.fillStyle=flat?'#03122d55':'#04153139';bg.fillRect(0,0,w,h);
-  if(!flat){
-   let g=bg.createRadialGradient(x,y,r*.48,x,y,r);
-   for(const [n,c] of [[0,'#020b2200'],[.72,'#0017313a'],[.94,'#74431044'],[.986,'#ff993899'],[1,'#ffcc7e']])g.addColorStop(n,c);
-   bg.fillStyle=g;bg.fillRect(0,0,w,h);
-   g=bg.createLinearGradient(x-r*.45,y-r*.7,x+r*.5,y+r*.9);
-   g.addColorStop(0,'#2193ff10');g.addColorStop(.55,'#00113503');g.addColorStop(1,'#000619ab');bg.fillStyle=g;bg.fillRect(0,0,w,h);
-  }
   plates.project(p,flat,x,w,h,motion);
   plates.paint(bg,zoom);
+  if(shadow)bg.drawImage(...shadow);
+  if(flat&&night.pixels){
+   const left=x-r*Math.PI,top=y+r*(lat*rad-Math.PI/2),sw=r*2*Math.PI;
+   for(let k=-1;k<=1;k++)bg.drawImage(night.canvas,left+(k-lon/360)*sw,top,sw,sw/2);
+  }
+  if(!flat){
+   const air=bg.createRadialGradient(x,y,r*.78,x,y,r);
+   for(const [n,c] of [[0,'#185cc200'],[.7,'#2371df0d'],[.92,'#248aff32'],[.98,'#53baff85'],[1,'#c6eeffdc']])air.addColorStop(n,c);
+   bg.fillStyle=air;bg.fillRect(0,0,w,h);
+  }
   bg.restore();
  }
  function outline(){
@@ -95,7 +118,7 @@ export function mount(onSelect,onOpen,onStop){
     const [ax,ay]=p(b.pos);ctx.fillStyle='#ffdc7a';ctx.beginPath();ctx.arc(ax,ay,4,0,7);ctx.fill();label(b.n,ax,ay-13);
    }
   }
-  plates.solid(ctx,country,true);ctx.restore();
+  plates.solid(ctx,country,true,urgent);ctx.restore();
   if(visible(country.pos)){
    const pt=p(country.pos);
    label(country.n.toUpperCase(),pt[0],pt[1]-14);
@@ -114,6 +137,7 @@ export function mount(onSelect,onOpen,onStop){
  };
  function overlay(){
   ctx.clearRect(0,0,w,h);pinPoints=[];outline();
+  if(document.body.classList.contains('cinema')||document.body.classList.contains('reviewing'))return;
   const used=[],chosen=[];
   const minY=matchMedia('(max-width:830px)').matches?48:65;
   for(const [c,rows] of groups){
@@ -157,7 +181,7 @@ export function mount(onSelect,onOpen,onStop){
     const card=document.createElement('button');card.className='mapCard';card.style.cssText='left:'+left+'px;top:'+topY+'px;width:'+cw+'px;--accent:'+color;
     const title=document.createElement('strong'),text=document.createElement('span');
     title.append(flag(c.id),c.n);const time=document.createElement('time');time.textContent=i.age;title.append(time);
-    text.textContent=i.title;card.append(title,text);card.onclick=()=>onOpen(i,c);return card;
+    text.textContent=window.newsText(i.title);card.append(title,text);card.onclick=()=>onOpen(i,c);return card;
    }));
   }
   for(const q of chosen){
@@ -231,7 +255,7 @@ export function mount(onSelect,onOpen,onStop){
   }
  };
  $('plus').onclick=()=>change(1.42);$('minus').onclick=()=>change(1/1.42);
- function reset(){onStop();fly({pos:flat?[0,0]:[25,25]},1)}
+ function reset(){onStop();fly({pos:flat?[0,0]:[wrap(sunAt(Date.now())[0]+62),19]},1)}
  return {reset,mode(v){flat=v;reset()},set(rows,active){
   head=active;const m=new Map();
   for(const i of rows)for(const id of i.ids){if(!m.has(id))m.set(id,[]);m.get(id).push(i)}
@@ -242,5 +266,5 @@ export function mount(onSelect,onOpen,onStop){
   country=c;hover=null;links=connections;tip.hidden=true;
   if(c){fly(c,flat?Math.max(level*2.1,1):level)}
   else schedule();
- },refresh:schedule};
+ },breaking(value,c){urgent=value;country=c;hover=null;lift=!!c;links=[];schedule()},refresh:schedule};
 }

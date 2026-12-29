@@ -1,8 +1,9 @@
+import {breakingReview,fullscreen} from './review.js';
 import {all,by,tag,highlight} from './geo.js';
 import {mount,flag} from './globe.js';
 import {sampleSession} from '../../docs/reader/sample.mjs';
 import {breakingTopic} from '../../docs/reader/news-breaking.mjs';
-const $=id=>document.getElementById(id),el=(tag,s='',cls='')=>{const n=document.createElement(tag);n.textContent=s;n.className=cls;return n};
+const $=id=>document.getElementById(id),el=(tag,s='',cls='')=>{const n=document.createElement(tag);n.textContent=window.newsText(s);n.className=cls;return n};
 const btn=(s,fn,cls)=>{const b=el('button',s,cls);b.onclick=fn;return b};
 const link=(s,url)=>{const a=el('a',s);if(/^https:\/\//.test(url)){a.href=url;a.target='_blank';a.rel='noopener noreferrer'}return a};
 const file=location.protocol==='file:',sample=file||location.search.includes('sample'),demo=sample?sampleSession():null,now=()=>demo?.clock||Date.now();
@@ -144,7 +145,7 @@ function story(i,move=true){
 function paint(reset=false){
  const q=$('search').value.trim().toLowerCase(),source=$('source').value;
  shown=items.filter(i=>(!source||i.source===source)&&(!filter||(filter==='Priority'?i.urgent||i.pick||i.change||i.assets.includes('Crude')||i.assets.includes('Indices'):i.assets.includes(filter)))&&
-  [i.title,...i.assets,...i.ids.map(id=>by[id].n),names[i.source]].join(' ').toLowerCase().includes(q));
+  [i.title,window.newsText(i.title),...i.assets,...i.ids.map(id=>by[id].n),names[i.source]].join(' ').toLowerCase().includes(q));
  if(filter==='Priority')shown.sort((a,b)=>Math.floor((now()-a.at)/3600000)-Math.floor((now()-b.at)/3600000)||score(b)-score(a)||b.at-a.at);
  const anchor=!reset&&list.scrollTop>2&&[...list.children].find(n=>n.offsetTop+n.offsetHeight>list.scrollTop),off=anchor?anchor.offsetTop-list.scrollTop:0;
  const previous=list.firstChild?.dataset?.id;
@@ -163,7 +164,7 @@ function fallback(){
 }
 function score(i){return (i.pick?.level==='High'?40:i.pick?25:0)+(i.urgent?15:0)+(i.change?5:0)+(i.assets.includes('Crude')||i.assets.includes('Indices')?4:i.assets.length?1:0)}
 const motionKey='sp-focus-breaking-v1';
-let alertId,follow=true;
+let follow=true;
 try{follow=localStorage.getItem(motionKey)!=='off'}catch{}
 function showSwitch(){
  $('auto').setAttribute('aria-pressed',String(follow));
@@ -174,24 +175,32 @@ $('auto').onclick=()=>{
  follow=!follow;showSwitch();
  try{localStorage.setItem(motionKey,follow?'on':'off')}catch{}
 };
+fullscreen(map);
 function renderAlert(i){
  const a=i.impact?.brief,b=$('openAlert'),place=by[i.ids[0]];
- const parts=[el('small',[sample?'Sample alert':'Breaking',place?.n,time(i.at,true)+' ET'].filter(Boolean).join('   /   ')),el('strong',i.title)];
+ const parts=[el('small',[sample?'Example':names[i.source],place?.n,time(i.at,true)+' ET'].filter(Boolean).join('   /   ')),el('strong',i.title)];
+ if(place)parts[0].prepend(flag(place.id));
+ if(a?.summary||i.detail)parts.push(el('span',a?.summary||i.detail,'abstract'));
+ if(i.analysis)parts.push(el('em',[i.analysis.category,...i.analysis.assets].join(' · ')));
+ if(i.pick?.why)parts.push(el('span',i.pick.why,'abstract'));
  if(a?.crude&&a.indices){
   for(const [k,v] of [['Crude oil',a.crude],['Indices',a.indices]]){
    const row=el('span',v);row.prepend(el('b',k));parts.push(row);
   }
+  if(a.uncertainty)parts.push(el('span',a.uncertainty,'abstract'));
   parts.push(el('em',sample?'Illustrative scenario':'Sol 6.2 · Conditional outlook'));
  }else parts.push(el('em',a?.markets||(['limited','unavailable'].includes(i.impact?.status)?'Crude oil and indices · Analysis '+i.impact.status:window.publicWire?'Connect this PC for private impact analysis.':'Crude oil and indices · Awaiting analysis')));
  if(b.textContent!==parts.map(n=>n.textContent).join(''))b.replaceChildren(...parts);
- b.onclick=()=>{$('alert').hidden=true;story(items.find(x=>x.id===i.id)||i)};
 }
-function notify(i){
- alertId=i.id;renderAlert(i);$('alert').hidden=false;
- if(!follow||!i.ids.length)return;
+const review=breakingReview({now,render:renderAlert,show(i){
  stop();profile=null;active=i;page='alert';epoch++;clearTimeout(coverageTimer);panel.hidden=true;
- map.set(shown.includes(i)?shown:[i,...shown],i);map.focus(by[i.ids[0]],1.55);
-}
+ const c=by[i.ids[0]];
+ map.set(shown,i);map.breaking(true,c);
+ if(follow&&c)map.focus(c,1.55);
+},finish(){
+ active=null;page='';map.breaking(false);map.set(shown);
+ if(follow)map.reset();
+}});
 function update(){
  const labels=new Map([...(hour?.brief?.classifications||[]),...impacts.slice().reverse().flatMap(a=>a.brief?.classifications||[])].map(t=>[t.title.toLowerCase(),t]));
  const picks=[...impacts,...(hour?[hour]:[])].flatMap(a=>a.brief?.picks||[]),old=active;
@@ -204,14 +213,8 @@ function update(){
  const end=hour?.end;
  $('period').textContent=end?(now()-end>3700000?date(end)+' ':'')+time(end-3600000)+'–'+time(end)+' ET':'';
  $('summary').textContent=hour?.brief?.summary||({empty:'No headlines in the previous hour.',pending:'Sol is reviewing the previous hour…',unavailable:'Brief unavailable. The wire continues to update.',limited:'Analysis limit reached.'}[hour?.status]||(window.publicWire?'Public wire · Connect this PC for Discord and Sol analysis.':'Waiting for the next brief.'));
- if(fallback().length)$('summary').textContent='No Sol brief · Wire highlights · '+fallback().map(i=>i.title).join('   /   ');
- const fresh=items.filter(i=>!known.has(i.id)&&!arrivals.get(i.id)?.baseline&&now()-i.at>=-2000&&now()-i.at<300000);
- const event=!first&&fresh.find(i=>i.urgent);
- if(event)notify(event);
- else if(!$('alert').hidden){
-  const latest=items.find(i=>i.id===alertId);
-  if(latest)renderAlert(latest);
- }
+ if(fallback().length)$('summary').textContent='No Sol brief · Wire highlights · '+fallback().map(i=>window.newsText(i.title)).join('   /   ');
+ review.update(items,sample);
  for(const i of items)known.add(i.id);
  if(known.size>6000){const current=new Set(items.map(i=>i.id));for(const id of known)if(!current.has(id)){known.delete(id);arrivals.delete(id)}}
  first=false;paint();
@@ -241,13 +244,13 @@ function tick(){
 }
 $('health').onclick=()=>$('status').hidden=!$('status').hidden;
 $('summary').onclick=()=>{close();openPanel();block('Hourly brief · '+$('period').textContent,$('summary').textContent);if(fallback().length){block('From the wire','Keyword matches from the previous hour. These headlines have no AI ranking.');inside.querySelector('p').textContent='Sol brief unavailable.';for(const i of fallback())inside.append(row(i,true))}else for(const i of items.filter(x=>x.pick))inside.append(row(i,true))};
-$('hideAlert').onclick=()=>$('alert').hidden=true;
+
 $('about').onclick=()=>{
- close();openPanel();block('Reading the map','Drag to spin or pan. Scroll or pinch to zoom. Flags show through at 60% opacity. Hover to see a solid flag. Select a country for its background and the Local and U.S. reports tabs. News tour follows the latest mapped stories.');
+ close();openPanel();block('Reading the map','Drag to spin or pan. Scroll or pinch to zoom. Flags show through at 60% opacity. Hover to see a solid flag. Select a country for its background and the Local and U.S. reports tabs. News tour follows the latest mapped stories. On opening, review breaking headlines from the last hour. Auto spin controls camera movement. Sunlight follows UTC. Night lights are NASA’s 2016 composite.');
  block('Coverage','Pins mark country mentions inferred from headline text, including capitals and selected institutions. Locations are approximate. Unmatched headlines stay in the list. The list can include older stories. Times use New York time.');
  block('Signals','Gold terms, market tags and change words come from local rules. Sol labels identify AI analysis from the hourly and breaking feed. Priority prioritizes crude, indices, breaking stories, Sol picks and possible changes within each hour of age. No price feed is connected.');
  block('Country data','Historical trade figures and group memberships come from archived sources. Partner shares are rounded. Local coverage uses publisher domains or local editions. U.S. coverage searches selected U.S. outlets. Boundaries are illustrative.');
- for(const [label,url] of [['NASA Blue Marble','https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/'],['Natural Earth','https://www.naturalearthdata.com/'],['Country data · ODbL','https://github.com/mledoze/countries'],['U.S. Census','https://www.census.gov/foreign-trade/balance/country.xlsx'],['World Factbook','https://github.com/factbook/factbook.json']])inside.append(link(label+' ↗',url));
+ for(const [label,url] of [['NASA Black Marble','https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/'],['NASA Blue Marble','https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/'],['Natural Earth','https://www.naturalearthdata.com/'],['Country data · ODbL','https://github.com/mledoze/countries'],['U.S. Census','https://www.census.gov/foreign-trade/balance/country.xlsx'],['World Factbook','https://github.com/factbook/factbook.json']])inside.append(link(label+' ↗',url));
  if(!file){const a=el('a','Credits and licenses');a.href='credits.txt';a.target='_blank';inside.append(a)}
 };
 $('tour').onclick=()=>{
@@ -271,7 +274,7 @@ $('find').oninput=$('find').onfocus=()=>{
 };
 $('find').onkeydown=e=>{if(e.key==='Enter')$('matches').querySelector('button')?.click()};
 document.onclick=e=>{if(!e.target.closest('.finder'))$('matches').hidden=true;if(!e.target.closest('#health,#status'))$('status').hidden=true};
-document.onkeydown=e=>{if(e.key==='Escape'){close(true);$('matches').hidden=true;$('status').hidden=true;$('alert').hidden=true}};
+document.onkeydown=e=>{if(e.key==='Escape'&&!review.active()){close(true);$('matches').hidden=true;$('status').hidden=true;$('alert').hidden=true}};
 function ingest(id,rows){
  for(const i of rows)if(!arrivals.has(i.id))arrivals.set(i.id,{time:Date.now(),baseline:!feeds.has(id)});
  if(!feeds.has(id))$('source').append(new Option(names[id]||id,id));
@@ -284,7 +287,8 @@ if(sample){
  $('read').href=(file?'http://127.0.0.1:4197':'..')+'/reader/?sample=1';if(file)document.querySelector('.logo').href='http://127.0.0.1:4197/sessionpath/';
  $('brief').firstChild.lastChild.textContent='Sample brief';
  const rows=[['Saudi Arabia cuts June crude exports as refinery demand rises','SA','Crude','crude exports','Lower export volumes could tighten prompt crude supply if refiners maintain demand.'],['Japan’s bond yields climb as the yen gains against the dollar','JP','Treasuries','bond yields','Rising Japanese yields may reduce overseas demand for U.S. debt.'],['Germany reports a rebound in factory orders','DE'],['Brazil reopens a major export terminal after maintenance','BR'],['South Africa lifts power restrictions for industrial users','ZA'],['China announces support for technology firms as Nasdaq futures rise','CN','Indices','Nasdaq futures','Policy support could improve risk appetite, subject to implementation.'],['Egypt reports increased tanker traffic through the Suez Canal','EG'],['India refiners review June purchases of Russian oil','IN']];
- const test=btn('Test alert',()=>notify(items.find(i=>i.id==='world0')));test.id='testAlert';$('motion').append(test);
+ const test=btn('Test alert',()=>review.preview(['world0','world1'].map(id=>({...items.find(i=>i.id===id),urgent:true}))));test.id='testAlert';$('motion').append(test);
+ demo.impacts.push({items:[{id:'world1'}],status:'ready',brief:{summary:'Illustrative change in Japanese funding costs.',crude:'A stronger yen could reduce import costs in Japan. Global supply is unchanged.',indices:'Higher funding costs could pressure leveraged positions in US technology shares.'}});
  demo.impacts.push({items:[{id:'world0'}],status:'ready',brief:{summary:'Illustrative export cut',crude:'Fewer Saudi barrels could lift prompt crude prices if buyers cannot replace them.',indices:'Higher fuel costs could pressure airlines and transport stocks while supporting energy producers.'}});
  hour=demo.hour;hour.brief.picks=[];impacts=demo.impacts;
  for(const [j,[title,id,asset,term,why]] of rows.entries()){

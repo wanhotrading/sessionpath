@@ -36,7 +36,8 @@ export function tag(i,pick){
  i.terms=[...new Set([...(pick?.terms||[]),...hits])].filter(Boolean).sort((a,b)=>b.length-a.length);
  i.pick=pick;i.ids=locate(i.title);return i;
 }
-export function highlight(b,i){
+export function highlight(b,raw){
+ const i={...raw,title:window.newsText(raw.title),terms:raw.terms.map(window.newsText)};
  if(!i.terms.length){b.textContent=i.title;return}
  const exp=new RegExp('('+i.terms.map(escape).join('|')+')','ig');
  let start=0;i.title.split(exp).forEach((v,k)=>{const end=start+v.length,partial=/[a-z0-9]/i.test(i.title[start-1]||'')&&/^[a-z0-9]/i.test(v)||/[a-z0-9]/i.test(i.title[end]||'')&&/[a-z0-9]$/i.test(v);start=end;

@@ -103,7 +103,7 @@ export function makePlates(world,low,all,by,flag,refresh){
   for(const s of paths)ctx.stroke(s.path);
   ctx.restore();
  }
- function solid(ctx,c,selected){
+ function solid(ctx,c,selected,urgent=false){
   if(!c)return;
   for(const s of paths){
    if(s.id!==c.id)continue;
@@ -116,7 +116,8 @@ export function makePlates(world,low,all,by,flag,refresh){
     for(let i=0;i<amount;i++){ctx.translate(0,-Math.min(1,amount-i));ctx.fill(s.path,'evenodd')}
    }
    artwork(ctx,s,1);
-   ctx.lineWidth=selected?1.75:1.4;ctx.strokeStyle=selected?'#ffce78':'#fff4ce';ctx.stroke(s.path);
+   if(urgent){ctx.shadowColor='#ff1616';ctx.shadowBlur=12;ctx.strokeStyle='#ff1500';ctx.lineWidth=5;ctx.stroke(s.path)}
+   ctx.lineWidth=urgent?2.7:selected?1.75:1.4;ctx.strokeStyle=urgent?'#ff413b':selected?'#ffce78':'#fff4ce';ctx.stroke(s.path);
    ctx.restore();
   }
  }

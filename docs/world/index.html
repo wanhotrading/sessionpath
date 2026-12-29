@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SessionPath · World News</title><link rel="icon" href="mark.png"><link rel="stylesheet" href="world.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SessionPath · World News</title><link rel="icon" href="mark.png"><link rel="stylesheet" href="world.css?v=solar"></head>
 <body><header><a class="logo" href="/sessionpath/"><img src="mark.png" width="34" height="34" alt="">SessionPath</a>
 <nav><button id="globe" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>Globe</button><button id="flat" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15"/></svg>2D map</button><a id="read" href="../reader/">Reader ↗</a></nav>
 <button id="health"><i></i><span>Connecting</span></button><div id="status" hidden></div><time id="clock"></time><a id="mode" href="?sample">Sample</a></header>
@@ -8,12 +8,14 @@
 <div id="cards"></div><div id="tip" hidden></div>
 <div class="finder"><input id="find" type="search" placeholder="Find a country" aria-label="Find a country" autocomplete="off"><div id="matches" hidden></div></div>
 <div id="motion"><button id="auto" aria-pressed="true" title="Move to breaking stories automatically">Auto spin</button><button id="tour" aria-pressed="false">▷  News tour</button></div>
-<div class="controls"><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button><button id="reset" title="Reset view" aria-label="Reset view">⟲</button></div>
+<div class="controls"><button id="full" aria-pressed="false" title="Fullscreen globe" aria-label="Fullscreen globe"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5"/></svg></button><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button><button id="reset" title="Reset view" aria-label="Reset view">⟲</button></div>
 <div id="legend"><span>In the news</span><span>Breaking / high</span><button id="showCards" aria-controls="cards" aria-expanded="true">Hide cards</button><button id="about">Map info</button></div>
 <aside id="panel" hidden><button id="close" aria-label="Close panel">×</button><div id="inside"></div></aside></section>
 <section class="wire"><div class="wireHead"><h1>World headlines <small id="count"></small></h1><select id="source" aria-label="News source"><option value="">All sources</option></select></div>
 <input id="search" type="search" placeholder="Search headlines, countries or markets" aria-label="Search headlines">
 <div id="filters"><button data-k="" class="active">All</button><button data-k="Priority">Priority</button><button data-k="Crude">Crude</button><button data-k="Indices">Indices</button><button data-k="Treasuries">Bonds</button><button data-k="FX">FX</button><button data-k="DXY">DXY</button></div>
 <div id="scroll"><div id="list"></div><button id="new" hidden>↑ New stories</button></div></section></main>
-<div id="alert" hidden role="status" aria-live="polite"><button id="openAlert"></button><button id="hideAlert" aria-label="Dismiss alert">×</button></div>
-<script type="module" src="./feed.mjs"></script><script type="module" src="./world.js"></script></body></html>
+<section id="alert" hidden role="dialog" aria-modal="true" aria-label="Breaking news">
+<div id="openAlert" aria-live="polite"></div>
+<footer><span id="progress"></span><button id="nextAlert">Next →</button></footer></section>
+<script type="module" src="./feed.mjs?v=solar"></script><script type="module" src="./world.js?v=solar"></script></body></html>

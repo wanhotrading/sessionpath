@@ -1,3 +1,15 @@
+import {Converter} from '../vendor/opencc-1.4.2/cn2t.mjs';
+const convert=Converter({from:'cn',to:'t'});
+// Keep original strings for matching private classifications and story IDs.
+const converted=new Map();
+window.newsText=s=>{
+ if(typeof s!=='string'||!/[\u3400-\u9fff]/u.test(s))return s;
+ if(!converted.has(s)){
+  if(converted.size>1500)converted.clear();
+  converted.set(s,convert(s));
+ }
+ return converted.get(s);
+};
 import {pairedKey,localOrigin,connectLocalNews} from '../news-local.mjs?v=brief-20261215';
 import {NEWS_SOURCES,loadNewsSource} from '../news-feed.mjs?v=brief-20261215';
 import {createNewsPoller} from '../news-poller.mjs?v=juice-paused-20261022';
