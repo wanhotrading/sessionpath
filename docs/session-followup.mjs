@@ -70,6 +70,21 @@ const breachStatus = {
 
 export function mountSessionFollowup(host, {market, loadResearch, historyURL, onSignal}) {
   const live = mountContinuation(market,readFirstBreach);
+  const memory=element('section','followup-reading sp-session-memory');
+  memory.setAttribute('aria-label','Session memory');
+  memory.hidden=true;
+  let memoryModule;
+  // The optional archive cannot block the primary forecasts or the breach reader.
+  function refreshMemory(context,close,run) {
+    if(!context.record)memory.hidden=true;
+    memoryModule??=import('./session-memory/panel.mjs?v=1').then(m=>m.mountMemory(memory,market,readFirstBreach));
+    void memoryModule.then(update=>{if(run===revision)return update(context,close);}).catch(()=>{
+      if(run!==revision)return;
+      memoryModule=null;
+      memory.hidden=!context.record;
+      memory.replaceChildren(element('p','compact-note','Session memory unavailable.'));
+    });
+  }
   const endpoint = reading('At box open · original continuation odds');
   const breach = reading('After the first breach');
   const closing = reading('Inside or outside');
@@ -81,7 +96,7 @@ export function mountSessionFollowup(host, {market, loadResearch, historyURL, on
   closing.detail.append(distance,legacy);
   const updateDistance=mountDistance(distance,market);
   const boxClose = mountBoxClose(history, market, undefined, touchAlert);
-  host.append(element('h2', '', 'Continuation & first breach'), live.root, endpoint.root, breach.root, closing.root);
+  host.append(element('h2', '', 'Continuation & first breach'), live.root, memory, endpoint.root, breach.root, closing.root);
   let research, revision = 0;
   const readings = new Map();
 
@@ -123,6 +138,7 @@ export function mountSessionFollowup(host, {market, loadResearch, historyURL, on
     void updateDistance(context,null,true);
     endpoint.root.hidden=window?.minute===180;
     if (!record) {
+      refreshMemory(context,null,run);
       void live.update(context);
       show(endpoint, 'Waiting for a verified checkpoint.');
       show(breach, 'Waiting for the SessionPath box.');
@@ -132,6 +148,7 @@ export function mountSessionFollowup(host, {market, loadResearch, historyURL, on
     const id = windows[minute];
     const close = completedEndpointClose(record, minute, barAt, exactClose);
     void live.update(context,close);
+    refreshMemory(context,close,run);
     const signal = !bounds ? null : !barAt && Number.isInteger(remoteThrough) && remoteThrough > minute ?
       await readFirstBreach(date, window, bounds, remoteThrough) : firstCompletedBreach({start: minute, end: endMinute, through,
         bounds:{...bounds,open:record.snapshot.reference_price},barAt});
