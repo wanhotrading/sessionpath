@@ -68,7 +68,7 @@ export function fullscreen(map,onDisplay){
  };
  document.addEventListener('fullscreenchange',()=>display(!!document.fullscreenElement));
  document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&document.body.classList.contains('cinema')){
+  if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&document.body.classList.contains('cinema')){
    display(false);e.stopImmediatePropagation();
   }
  },true);

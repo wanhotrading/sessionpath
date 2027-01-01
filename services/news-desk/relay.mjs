@@ -82,8 +82,8 @@ export function newsRelay({readKey,pairedKey,port=4187}) {
     source(result){
       const {source}=result;
       // The browser derives link labels. Do not stream the old rule engine's evidence blobs.
-      const items=result.items.map(({id,title,publisher,url,publishedAt,receivedAt,categories,source,transport,markets,eventKey,sources,analysis})=>
-        ({id,title,publisher,url,publishedAt,receivedAt,categories,source,transport,markets,eventKey,sources,
+      const items=result.items.map(({id,title,publisher,detail,image,outlet,url,publishedAt,receivedAt,categories,source,transport,markets,eventKey,sources,analysis})=>
+        ({id,title,publisher,detail,image,outlet,url,publishedAt,receivedAt,categories,source,transport,markets,eventKey,sources,
           analysis:{priority:analysis?.priority,rule_ids:analysis?.rule_ids,is_correction:analysis?.is_correction,
             event_type:analysis?.event_type,source_name:source,rationale:sources?analysis.rationale:undefined}}));
       const payload={source,items};

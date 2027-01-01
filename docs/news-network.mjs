@@ -1,5 +1,7 @@
+import {metadata} from './story-media.mjs';
 // Fixed public publisher list. No caller-supplied upstream URLs or credentials.
 export const publishers = [
+  ['wallstreetcn','WallstreetCN','https://feed.wallstreetcn.com/wallstreetcn/news/global'],
   ["baltic","NATO watch","https://news.google.com/rss/search?q=(%22NATO%22%20OR%20%22Baltic%22)%20(%22airfields%22%20OR%20%22airbase%22%20OR%20%22airspace%22%20OR%20%22military%20buildup%22)%20when%3A7d&hl=en-US&gl=US&ceid=US:en"],
   ["straits","Shipping alerts","https://news.google.com/rss/search?q=(%22UKMTO%22%20OR%20%22Strait%20of%20Hormuz%22%20OR%20%22Bab%20el-Mandeb%22)%20(tanker%20OR%20shipping%20OR%20transit%20OR%20closure)%20when%3A2d&hl=en-US&gl=US&ceid=US:en"],
   ["bbc","BBC World","https://feeds.bbci.co.uk/news/world/rss.xml"],
@@ -22,10 +24,11 @@ export const edge='https://sessionpath-world-wire.jjj-jason2345.workers.dev/';
 export function domains(url){
  const host=new URL(url).hostname;
  if(host==='feeds.bbci.co.uk')return ['www.bbc.co.uk','www.bbc.com'];
+ if(host==='feed.wallstreetcn.com')return ['wallstreetcn.com','www.wallstreetcn.com'];
  if(host==='apps.bea.gov')return [host,'www.bea.gov','bea.gov'];
  return [host,host.replace(/^www\./,'')];
 }
-export const partners=publishers.filter(([id])=>!['official','dot'].includes(id)).map(([id,name,url])=>Object.freeze({id,name,kind:'network',hosts:domains(url),url:edge+id,pollMs:60000}));
+export const partners=publishers.filter(([id])=>!['wallstreetcn','official','dot'].includes(id)).map(([id,name,url])=>Object.freeze({id,name,kind:'network',hosts:domains(url),url:edge+id,pollMs:60000}));
 
 function plain(s){
  return s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gu,'$1').replace(/<[^>]*>/gu,' ')
@@ -36,6 +39,7 @@ function plain(s){
 }
 export function extract(xml,url,now){
  if(!/<rss[\s>]/i.test(xml))throw Error('Expected RSS');
+ const id=publishers.find(p=>p[2]===url)?.[0];
  const records=[];
  for(const [,body] of xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)){
   const get=key=>plain(body.match(new RegExp('<'+key+'(?:\\s[^>]*)?>([\\s\\S]*?)</'+key+'>','i'))?.[1]||'');
@@ -45,7 +49,7 @@ export function extract(xml,url,now){
   if(link.hostname==="news.google.com"&&!link.pathname.startsWith("/rss/articles/"))continue;
   if(!domains(url).includes(link.hostname)||link.username||link.password||link.port||link.pathname==='/'||!/^https?:$/.test(link.protocol))continue;
   link.protocol='https:';link.hash='';
-  records.push({title:title.slice(0,500),link:link.href,pubDate:new Date(date).toISOString()});
+  records.push({title:title.slice(0,500),link:link.href,pubDate:new Date(date).toISOString(),...metadata(body,title,id)});
   if(records.length>=50)break;
  }
  if(!records.length)throw Error('No valid dated records');

@@ -1,3 +1,4 @@
+import {headline,preview,visual,sourceLabel} from '../../docs/news-cards.mjs';
 import {annotate} from './broadcast.js';
 import {illumination,sunAt} from './solar.js';
 import {geoPath,geoOrthographic,geoEquirectangular,geoDistance} from 'd3-geo';
@@ -181,7 +182,8 @@ export function mount(onSelect,onOpen,onStop){
   if(cinema()&&!flying&&lift&&country&&head)annotate(head,country,project,visible,w,h);
   if(document.body.classList.contains('cinema')||document.body.classList.contains('reviewing'))return;
   const used=[],chosen=[];
-  const minY=matchMedia('(max-width:830px)').matches?48:65;
+  const controls=$('motion');
+  const minY=Math.max(matchMedia('(max-width:830px)').matches?48:65,controls.offsetTop+controls.offsetHeight+8);
   for(const [c,rows] of groups){
    if(!visible(c.pos))continue;
    const [a,b]=project(c.pos);if(a<5||b<4||a>w-5||b>h-6)continue;
@@ -195,9 +197,10 @@ export function mount(onSelect,onOpen,onStop){
    ctx.strokeStyle='#fff';ctx.lineWidth=1.2;ctx.stroke();
    if(!showCards||motion||!$('panel').hidden||chosen.length>=(w<550?1:w<800?2:3))continue;
    if(head&&!focus&&chosen.length===0&&head.ids.some(k=>by[k]&&visible(by[k].pos)))continue;
-   if(chosen.some(q=>q.i.id===i.id))continue;
+   if(chosen.some(q=>q.i.id===i.id||(a>=q.left-12&&a<=q.left+q.cw+12&&b>=q.topY-12&&b<=q.topY+q.ch+12)))continue;
    // Keep the center clear. Favor the closest edge with no other card or control.
-   const cw=Math.round(Math.min(w*.43,clamp(w*.235,152,214))),ch=matchMedia('(max-width:830px)').matches?68:85;
+   const narrow=w<615||h<415;
+   const cw=Math.round(narrow?Math.min(w*.62,254):clamp(w*.30,245,310)),ch=narrow?194:224;
    const gap=w<550?7:12;
    let best;
    for(const side of [-1,1]){
@@ -206,6 +209,7 @@ export function mount(onSelect,onOpen,onStop){
     const nearest=side<0?left+cw:left;
     for(const topY of [minY,floor,clamp(b-ch/2,minY,floor),minY+ch+12,floor-ch-12]){
      if(topY<minY||topY>floor||used.some(([l,t])=>Math.abs(l-left)<cw+6&&Math.abs(t-topY)<ch+8))continue;
+     if(chosen.some(q=>q.a>=left-12&&q.a<=left+cw+12&&q.b>=topY-12&&q.b<=topY+ch+12))continue;
      const dx=Math.max(left-a,a-left-cw,0),dy=Math.max(topY-b,b-topY-ch,0);
      if(Math.hypot(dx,dy)<19)continue;
      const centerDist=Math.hypot(Math.max(0,Math.abs(left+cw/2-x)-cw/2),Math.max(0,Math.abs(topY+ch/2-y)-ch/2));
@@ -221,18 +225,36 @@ export function mount(onSelect,onOpen,onStop){
    for(const q of chosen)plates.solid(ctx,q.c,false,false,true);
    ctx.restore();
   }
-  const key=chosen.map(o=>[o.c.id,o.i.id,o.left,o.topY,o.cw,o.color,o.i.title].join('|')).join();
+  const key=chosen.map(o=>[o.c.id,o.i.id,o.left,o.topY,o.cw,o.color,o.i.title,o.i.detail,o.i.image?.src,o.i.age].join('|')).join();
   if(cards.dataset.key!==key){
    cards.dataset.key=key;
-   cards.replaceChildren(...chosen.map(({c,i,left,topY,cw,color})=>{
+   cards.replaceChildren(...chosen.map(({c,i,left,topY,cw,color,ch})=>{
     const card=document.createElement('button');card.className='mapCard';card.style.cssText='left:'+left+'px;top:'+topY+'px;width:'+cw+'px;--accent:'+color;
     const title=document.createElement('strong'),text=document.createElement('span');
     title.append(flag(c.id),c.n);const time=document.createElement('time');time.textContent=i.age;title.append(time);
-    text.textContent=window.newsText(i.title);card.append(title,text);card.onclick=()=>onOpen(i,c);return card;
+    const name=sourceLabel(i,window.expandedNames);
+    const full=window.newsText(headline(i));
+    card.setAttribute('aria-label',c.n+' · '+full);
+    card.title=full;
+    card.classList.toggle('is-narrow',ch<200);
+    const group=document.createElement('span');group.className='mapLead';
+    text.className='mapHeadline';text.textContent=full;
+    group.append(text,visual(i,'map',name));
+    card.append(title,group);
+    {
+     const extra=preview(i);
+     if(extra)card.append(extra);
+     else{
+      const credit=document.createElement('span');credit.className='mapByline';
+      credit.textContent=name+'  ·  Open report ↗';card.append(credit);
+     }
+    }
+    card.onclick=()=>onOpen(i,c);return card;
    }));
   }
-  for(const q of chosen){
-   const ex=clamp(q.a,q.left,q.left+q.cw),ey=clamp(q.b,q.topY+10,q.topY+q.ch-10);
+  for(const [index,q] of chosen.entries()){
+   const drawn=cards.children[index]?.offsetHeight||q.ch;
+   const ex=clamp(q.a,q.left,q.left+q.cw),ey=clamp(q.b,q.topY+6,q.topY+drawn-6);
    ctx.beginPath();ctx.moveTo(q.a,q.b);ctx.lineTo(ex,ey);
    ctx.strokeStyle='#08080880';ctx.lineWidth=2.4;ctx.stroke();
    ctx.strokeStyle=q.color;ctx.lineWidth=1.1;ctx.stroke();

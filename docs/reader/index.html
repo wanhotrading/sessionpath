@@ -4,11 +4,11 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SessionPath · News Reader</title>
 <link rel="icon" href="mark.png"><link rel="stylesheet" href="reader.css?v=network1">
-</head>
-<body>
+<link rel="stylesheet" href="../news-cards.css?v=photo1"></head>
+<body class="readerNews">
 <header class="top">
   <a class="identity" href="../world/" title="Return to world map"><img src="mark.png" width="36" height="36" alt=""><h1>SessionPath</h1><span class="beta">Globe</span></a>
-  <label class="search"><i data-icon="search"></i><input id="query" type="search" placeholder="Search headlines" aria-label="Search headlines" maxlength="150" autocomplete="off"><kbd>/</kbd></label>
+  <label class="search"><i data-icon="search"></i><input id="query" type="search" placeholder="Search headlines and details" aria-label="Search headlines and details" maxlength="150" autocomplete="off"><kbd>/</kbd></label>
   <div class="modes" aria-label="News mode" role="group"><button id="live" aria-pressed="true">Live</button><button id="sample" aria-pressed="false">Sample</button></div>
   <div class="connections"><button id="health" aria-expanded="false" aria-controls="report"><span class="led"></span><span id="feedStatus">Connecting</span><i data-icon="down"></i></button>
   <div id="report" hidden><strong>News sources</strong><div id="sources"></div><button id="retry">Reconnect</button></div></div>
@@ -30,7 +30,7 @@
       <button data-tab="breaking" aria-pressed="false"><i data-icon="bolt"></i>Breaking</button>
       <button data-tab="saved" aria-pressed="false"><i data-icon="save"></i>Saved</button>
     </div>
-    <label class="filter"><i data-icon="filter"></i><span id="sourceName">All sources</span><select id="source" aria-label="Source"><option value="">All sources</option></select></label>
+    <label class="filter"><i data-icon="filter"></i><span id="sourceName">All sources</span><select id="source" aria-label="Source"><option value="">All sources</option></select></label><button id="density" aria-pressed="false" aria-label="Compact headlines" title="Show only headlines in the list"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M1 3h14M1 8h14M1 13h14"/></svg><span>Compact</span></button>
   </div>
   <div class="listWrap"><button id="newItems" hidden></button><div id="list" tabindex="-1"></div></div>
 </section>
@@ -50,5 +50,5 @@
 </main>
 <div id="popup" hidden><button id="alertOpen"></button><button id="dismiss" aria-label="Dismiss alert"><i data-icon="x"></i></button></div>
 <div id="toast" role="status"></div>
-<script type="module" src="../world/feed.mjs?v=network1"></script><script type="module" src="reader.mjs?v=network1"></script>
+<script type="module" src="../world/feed.mjs?v=photo1"></script><script type="module" src="reader.mjs?v=photo1"></script>
 </body></html>

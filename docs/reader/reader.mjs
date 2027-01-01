@@ -1,3 +1,4 @@
+import {headline,preview,visual,hero,sourceNote,watchFor,linkReports,setupDensity,compact,reconcile,storyKey,factStrip} from '../news-cards.mjs?v=photo1';
 import {sampleSession} from './sample.mjs';
 import {breakingTopic} from './news-breaking.mjs';
 
@@ -39,8 +40,9 @@ function toast(text){
  $('toast').textContent=text; clearTimeout(toastTimer);
  toastTimer=setTimeout(()=>$('toast').textContent='',2300);
 }
+const byline=i=>i.outlet||i.publisher||brand(i.source);
 function publisher(i){
- const p=el('span','publisher',i.publisher||brand(i.source));
+ const p=el('span','publisher',byline(i));
  p.style.setProperty('--tone',brands[i.source]?.[1]||'#abd');return p;
 }
 function meta(i,full){
@@ -89,7 +91,7 @@ function paint(resetView=false){
  const focus=document.activeElement.closest('.row')?.dataset.id,markFocus=document.activeElement.classList.contains('mark');
  const prev=new Set(shown.map(i=>i.id));
  const words=query.value.toLowerCase().trim().split(/\s+/);
- const matched=items.filter(i=>(!source.value||i.source===source.value)&&words.every(w=>[i.title,window.newsText(i.title),i.publisher,brand(i.source),...(i.categories||[]),...(i.markets||[])].join(' ').toLowerCase().includes(w)));
+ const matched=items.filter(i=>(!source.value||i.source===source.value)&&words.every(w=>[i.title,window.newsText(i.title),window.newsText(i.detail||""),i.detail,i.outlet,i.publisher,brand(i.source),...(i.categories||[]),...(i.markets||[])].join(' ').toLowerCase().includes(w)));
  shown=matched.filter(i=>tab==='all'||(tab==='breaking'?i.urgent:saved.has(i.id)));
  $('count').textContent=matched.length;
  $('sourceName').textContent=source.value?brand(source.value):'All sources';
@@ -98,24 +100,37 @@ function paint(resetView=false){
  if(!shown.length)document.body.classList.remove('reading');
  if(resetView||!first)pending=0;
  else pending+=shown.filter(i=>!prev.has(i.id)&&stamp(i)>=stamp(shown.find(i=>prev.has(i.id))||{})).length;
- const fragment=document.createDocumentFragment();
+ const existing=new Map([...list.children].map(n=>[n.dataset.id,n]));
+ const fragment=[];
  let currentDay,anchor,refocus;
  for(const i of shown){
   const label=day(stamp(i));
-  if(currentDay!==label){currentDay=label;fragment.append(el('div','day',label+'  ·  New York'))}
+  if(currentDay!==label){currentDay=label;fragment.push(el('div','day',label+'  ·  New York'))}
   const active=selected===i.id;
-  const row=el('div','row'+(active?' selected':'')+(seen.has(i.id)?' seen':''));
-  row.dataset.id=i.id;
-  const pick=el('button','pick'),mark=el('button','mark');
+  let row=existing.get(i.id);
+  const key=storyKey(i)+'|'+stamp(i)+'|'+compact();
+  if(row?._key!==key){
+   row=el('div','row');row.dataset.id=i.id;row._key=key;
+   const pick=el('button','pick'),mark=el('button','mark');
+   const text=el('span','cardBody'),info=meta(i);
+   info.append(el('time','',time(stamp(i))));
+   text.append(el('span','title',headline(i)));
+   if(!compact()){
+    const desc=preview(i);if(desc)text.append(desc);
+    text.append(visual(i,'thumb',byline(i)));
+   }
+   pick.append(info,text);
+   pick.onclick=()=>jump(row._item,false);
+   mark.append(icon('save'));row.append(pick,mark);
+  }
+  row._item=i;row.classList.toggle('selected',active);row.classList.toggle('seen',seen.has(i.id));
+  const pick=row.firstChild,mark=row.lastChild;
   pick.setAttribute('aria-current',String(active));
-  pick.append(el('time','',time(stamp(i))),meta(i),el('span','title',i.title));
-  pick.onclick=()=>jump(i,false);
-  mark.append(icon('save'));saveButton(mark,i);
-  row.append(pick,mark);fragment.append(row);
+  saveButton(mark,i);fragment.push(row);
   if(i.id===first?.dataset.id)anchor=row;
   if(i.id===focus)refocus=markFocus?mark:pick;
  }
- list.replaceChildren(fragment);
+ reconcile(list,fragment);
  if(resetView)list.scrollTop=0;else if(anchor)list.scrollTop=anchor.offsetTop-offset;
  refocus?.focus({preventScroll:true});
  $('newItems').hidden=!pending;$('newItems').textContent='↑  '+pending+' new';
@@ -147,17 +162,18 @@ function detail(){
  const old=lastStory===i.id?story.scrollTop:0;
  lastStory=i.id;
  const article=el('article'),impact=impacts.get(i.id),brief=impact?.brief;
- article.append(meta(i,true),el('h2','',i.title));
- const raw=i.detail||i.title;
- const numbers=raw.match(/\bACTUAL\s*:?\s*([^\s,(]+)\s*[(,]?\s*FORECAST\s*:?\s*([^\s,)]+),?\s*PREVIOUS\s*:?\s*([^\s,)]+)/i);
- const lead=brief?.summary||(!numbers&&i.detail)||i.analysis?.rationale;
- if(typeof lead==='string'&&lead!==i.title)article.append(el('p','lead',lead));
- if(!lead&&!sample&&['abcnews','cnbc'].includes(i.source))showExcerpt(i,article.querySelector('h2'));
- if(numbers){
-  const box=el('div','figures');
-  ['Actual','Forecast','Previous'].forEach((name,n)=>{const part=el('div');part.append(el('span','',name),el('strong','',numbers[n+1]));box.append(part)});
-  article.append(box);
- }
+ const key=i.id+'|'+stamp(i)+'|'+storyKey(i)+'|'+shown.length+'|'+tab+'|'+source.value+'|'+query.value;
+ if(story.firstElementChild?._storyKey===key)return;
+ article._storyKey=key;
+ const picture=hero(i,byline(i));
+ article.append(meta(i,true),el('h2','',headline(i)));
+ const stats=factStrip(i);
+ if(stats)article.append(stats);
+ article.append(picture);
+ if(i.detail&&!stats)article.append(el('p','lead',i.detail));
+ else if(!stats&&!i.related?.length&&!watchFor(i)&&!brief&&!i.analysis?.rationale)article.append(el('p','sourceNote',sourceNote(i)));
+ if(!i.detail&&!sample&&!window.publicWire&&['abcnews','cnbc'].includes(i.source))showExcerpt(i,picture);
+ if(!i.detail&&i.analysis?.rationale&&i.analysis.rationale!==i.title)article.append(el('p','lead',i.analysis.rationale));
  const actions=el('div','actions');
  if(sample)actions.append(el('span','sampleTag','Sample'));
  if(i.source==='financialjuice'&&!sample)actions.append(el('span','tag','Discord'));
@@ -168,13 +184,14 @@ function detail(){
   let url;try{url=new URL(s.url)}catch{continue}
   if(url.protocol!=='https:'||url.username||url.password||links.has(url.href))continue;
   links.add(url.href);
-  const a=el('a','',s.name||('Open '+(i.source==='financialjuice'&&url.hostname==='discord.com'?'in Discord':brand(i.source))));
+  const a=el('a','',s.name||('Open '+(i.source==='financialjuice'&&url.hostname==='discord.com'?'in Discord':byline(i))));
   a.href=url.href;a.target='_blank';a.rel='noopener noreferrer';a.append(icon('link'));actions.append(a);
  }
  if(actions.childElementCount)article.append(actions);
  if(impact){
   const block=el('section','block'),heading=el('h3','','Market impact');
   heading.prepend(icon('pulse'));heading.append(el('small','',sample?'Illustrative':'AI analysis'));block.append(heading);
+  if(brief?.summary&&brief.summary!==i.detail)block.append(el('p','lead',brief.summary));
   const grid=el('div','analysis');
   for(const [key,label,cls,symbol] of [['crude','Crude oil'],['indices','Indices'],['markets','Markets'],['currencies','Currencies'],['headwinds','Headwinds','negative','fall'],['tailwinds','Tailwinds','positive','rise'],['uncertainty','Watch']]){
    if(!brief?.[key])continue;
@@ -184,11 +201,18 @@ function detail(){
   block.append(brief?grid:el('p','lead',impact.status==='pending'?'Analyzing market impact…':impact.status==='limited'?'Analysis paused at the usage limit.':'No analysis available for this event.'));
   article.append(block);
  }
- const others=shown.filter(x=>x.source===i.source&&x.id!==i.id).sort((a,b)=>Math.abs(stamp(a)-stamp(i))-Math.abs(stamp(b)-stamp(i))).slice(0,4);
+ const check=watchFor(i);
+ if(check&&!brief?.uncertainty){
+  const block=el('section','block checkpoints');
+  block.append(el('h3','','What to verify'),el('p','',check));article.append(block);
+ }
+ const related=i.related||[];
+ const others=related.length?related:shown.filter(x=>x.source===i.source&&x.id!==i.id).sort((a,b)=>Math.abs(stamp(a)-stamp(i))-Math.abs(stamp(b)-stamp(i))).slice(0,4);
  if(others.length){
-  const section=el('section','block related');section.append(el('h3','','More from '+brand(i.source)));
+  const section=el('section','block related');section.append(el('h3','',related.length?'Related reporting':'More from '+(i.publisher||brand(i.source))));
   for(const x of others){
-   const b=el('button');b.append(el('time','',(day(stamp(x))===day(stamp(i))?'':date(stamp(x))+' ')+time(stamp(x))),el('span','',x.title));
+   const b=el('button');b.append(el('time','',(day(stamp(x))===day(stamp(i))?'':date(stamp(x))+' ')+time(stamp(x))),el('span','relatedTitle',headline(x)),visual(x,'related',byline(x)));
+   if(related.length)b.querySelector('.relatedTitle').prepend(publisher(x));
    b.onclick=()=>jump(x);section.append(b);
   }
   article.append(section);
@@ -231,7 +255,8 @@ function update(){
   const rows=impacts.get(i.id)?.brief?.classifications;
   i.sol=rows?.find(t=>t.at===stamp(i)&&t.source===i.source)||labels.get(i.title.replace(/https?:\/\/\S+|<[@#][^>]*>/gu,'').replace(/\s+/gu,' ').trim().slice(0,500).toLowerCase());
  }
- for(const i of items)i.urgent=sample?i.urgent:Boolean(impacts.has(i.id)||breakingTopic(i));
+ for(const i of items){i.urgent=sample?i.urgent:Boolean(impacts.has(i.id)||breakingTopic(i));i.impact=impacts.get(i.id)}
+ linkReports(items);
  const old=source.value;
  source.replaceChildren(new Option('All sources',''),...[...reports.keys()].sort().map(id=>new Option(brand(id),id)));
  source.value=old;
@@ -239,7 +264,9 @@ function update(){
   const fresh=items.find(i=>i.urgent&&!alerted.has(i.id)&&Math.abs(now()-stamp(i))<=300000);
   if(fresh){
    $('popup').hidden=false;
-   $('alertOpen').replaceChildren(el('strong','','Breaking · '+brand(fresh.source)),el('span','',fresh.title));
+   const b=$('alertOpen'),summary=preview(fresh);
+   b.replaceChildren(el('strong','','Breaking · '+byline(fresh)),el('span','popupHeadline',headline(fresh)),visual(fresh,'thumb',byline(fresh)));
+   if(summary)b.append(summary);
    $('alertOpen').onclick=()=>{
     $('popup').hidden=true;
     const item=items.find(i=>i.id===fresh.id);
@@ -319,6 +346,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='/'){e.preventDefault();$('back').click();query.focus()}
  if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();step(e.key==='ArrowDown'?1:-1)}
 });
+setupDensity(()=>paint());
 press($('sample'),sample);press($('live'),!sample);
 $('sampleBanner').hidden=!sample;
 $('sample').onclick=()=>{if(!sample)location.search='?sample=1'};

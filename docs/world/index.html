@@ -2,8 +2,8 @@
 <link rel="preload" as="image" href="horizon-3840.jpg" imagesrcset="horizon-1920.jpg 1920w, horizon-3840.jpg 3840w" imagesizes="max(100vw, 177.78vh)" fetchpriority="high">
 <link rel="preload" as="image" href="earth.jpg">
 <link rel="preload" as="image" href="night.jpg">
-<link rel="modulepreload" href="world.js?v=cinema6"></head>
-<body><div id="orbit" role="status" aria-label="Loading SessionPath World News">
+<link rel="modulepreload" href="world.js?v=photo1"><link rel="stylesheet" href="../news-cards.css?v=photo1"></head>
+<body class="worldNews"><div id="orbit" role="status" aria-label="Loading SessionPath World News">
 <canvas aria-hidden="true"></canvas>
 <img class="horizon" alt="" src="horizon-3840.jpg" srcset="horizon-1920.jpg 1920w, horizon-3840.jpg 3840w" sizes="max(100vw, 177.78vh)" width="3840" height="2160" fetchpriority="high">
 <div class="orbitTitle" data-title="SessionPath World News" aria-hidden="true"><span></span></div>
@@ -29,7 +29,7 @@
 <aside id="panel" hidden><button id="close" aria-label="Close panel">×</button><div id="inside"></div></aside></section>
 <section class="wire"><div class="wireHead"><h1>World headlines <small id="count"></small></h1><select id="source" aria-label="News source"><option value="">All sources</option></select></div>
 <div id="codexBar" hidden><button id="archive"></button><select id="sortNews" aria-label="Sort headlines"><option value="">Newest</option><option value="score">Importance</option><option value="asset">Instrument</option><option>CL</option><option>Brent</option><option>NQ</option><option>ES</option><option>Bonds</option><option>DXY</option><option>FX</option><option>Gold</option></select></div>
-<input id="search" type="search" placeholder="Search headlines, countries or markets" aria-label="Search headlines">
+<div class="wireQuery"><input id="search" type="search" placeholder="Search news, countries or markets" aria-label="Search news, countries or markets"><button id="density" aria-pressed="false" aria-label="Compact headlines" title="Show only headlines in the list"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M1 3h14M1 8h14M1 13h14"/></svg><span>Compact</span></button></div>
 <div id="filters"><button data-k="" class="active">All</button><button data-k="Priority">Priority</button><button data-k="Crude">Crude</button><button data-k="Indices">Indices</button><button data-k="Treasuries">Bonds</button><button data-k="FX">FX</button><button data-k="DXY">DXY</button></div>
 <div id="scroll"><div id="list"></div><button id="new" hidden>↑ New stories</button></div></section><aside id="rankDrawer" hidden aria-label="Codex rankings">
 <div class="rankHead"><h2>Codex rankings</h2><button id="rankClose" aria-label="Close rankings">×</button></div>
@@ -46,4 +46,4 @@
 <section id="alert" hidden role="dialog" aria-modal="false" aria-label="Breaking news">
 <button id="openAlert" aria-live="polite" aria-controls="panel"></button>
 <footer><span id="progress"></span><button id="alertVoice">Read aloud</button><button id="detailsAlert" aria-controls="panel">Details</button><button id="nextAlert">Next →</button></footer></section>
-<script type="module" src="./feed.mjs?v=network1"></script><script type="module" src="./world.js?v=cinema6"></script></body></html>
+<script type="module" src="./feed.mjs?v=photo1"></script><script type="module" src="./world.js?v=photo1"></script></body></html>

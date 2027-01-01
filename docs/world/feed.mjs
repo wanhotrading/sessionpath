@@ -11,7 +11,7 @@ window.newsText=s=>{
  return converted.get(s);
 };
 import {pairedKey,localOrigin,connectLocalNews} from '../news-local.mjs?v=brief-20261215';
-import {webSources as NEWS_SOURCES,loadNewsSource,expandedNames} from '../news-expanded.mjs?v=network1';
+import {webSources as NEWS_SOURCES,loadNewsSource,expandedNames} from '../news-expanded.mjs?v=photo1';
 import {createNewsPoller} from '../news-poller.mjs?v=juice-paused-20261022';
 window.expandedNames=expandedNames;
 let key='',popup;

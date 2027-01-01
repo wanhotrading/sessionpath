@@ -1,3 +1,4 @@
+import {headline,preview,visual,sourceLabel} from '../../docs/news-cards.mjs';
 import {by} from './geo.js';
 const $=id=>document.getElementById(id);
 export function focusPlace(i){
@@ -25,7 +26,7 @@ const themes=[
  [/stocks?|bonds?|market|indices|currency|dollar|股市|美元/i,'markets','Markets']
 ];
 export function theme(i){
- return themes.find(([r])=>r.test(window.newsText(i.title)))?.slice(1)||['world','World'];
+ return themes.find(([r])=>r.test(window.newsText(headline(i))))?.slice(1)||['world','World'];
 }
 export function level(c){
  if(c.channel)return 4.15;
@@ -37,7 +38,7 @@ export function caption(i,source,time){
  $('sceneStamp').textContent=source+'  /  '+time+' ET';
  const title=document.createElement('strong'),frag=document.createDocumentFragment();
  const terms=new Set((i.terms||[]).map(x=>x.toLowerCase()));
- const words=window.newsText(i.title).split(/(\s+|(?<=[，。！？]))/u);
+ const words=window.newsText(headline(i)).split(/(\s+|(?<=[，。！？]))/u);
  let n=0;
  for(const word of words){
   if(!word.trim()){frag.append(word);continue}
@@ -48,7 +49,9 @@ export function caption(i,source,time){
  title.append(frag);
  const small=document.createElement('small');
  small.textContent=[country.n,...i.ids.slice(country.channel?0:1,3).map(id=>by[id].n)].join('  /  ');
- box.replaceChildren(small,title);
+ const extra=preview(i),picture=visual(i,'scene',source);
+ box.replaceChildren(small,title,picture);
+ if(extra)box.append(extra);
  $('sceneMap').dataset.theme=kind;
  $('sceneIcon').setAttribute('d',symbols[kind]);
  $('sceneAssets').textContent=i.assets.slice(0,4).join('   ·   ');
@@ -101,7 +104,7 @@ export function narrator(){
  }
  function say(i,one=false){
   stop();if(!i||!synth||(!enabled&&!one))return;
-  const text=window.newsText(i.title).replace(/https?:\/\/\S+/g,'').replace(/\bS\.\s*Korea/gi,'South Korea').replace(/\bN\.\s*Korea/gi,'North Korea');
+  const text=window.newsText(headline(i)).replace(/https?:\/\/\S+/g,'').replace(/\bS\.\s*Korea/gi,'South Korea').replace(/\bN\.\s*Korea/gi,'North Korea');
   const chinese=/[\u3400-\u9fff]/u.test(text),pool=voices().filter(v=>chinese?/^zh/i.test(v.lang):/^en/i.test(v.lang));
   const voice=pool.find(v=>chinese?/zh-TW/i.test(v.lang):/David|Daniel|Mark|Alex|Guy/i.test(v.name))||(chinese&&pool.find(v=>/Kangkang/i.test(v.name)))||pool[0];
   if(!voice){paint('No local '+(chinese?'Chinese':'English')+' voice');return}
