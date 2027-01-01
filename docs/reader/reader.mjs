@@ -1,4 +1,4 @@
-import {headline,preview,visual,hero,sourceNote,watchFor,linkReports,setupDensity,compact,reconcile,storyKey,factStrip} from '../news-cards.mjs?v=photo1';
+import {fitList,observeList,fitCoverage,headline,preview,visual,hero,sourceNote,watchFor,linkReports,setupDensity,compact,reconcile,storyKey,factStrip} from '../news-cards.mjs?v=photo2';
 import {sampleSession} from './sample.mjs';
 import {breakingTopic} from './news-breaking.mjs';
 
@@ -130,7 +130,7 @@ function paint(resetView=false){
   if(i.id===first?.dataset.id)anchor=row;
   if(i.id===focus)refocus=markFocus?mark:pick;
  }
- reconcile(list,fragment);
+ reconcile(list,fragment);fitList(list);
  if(resetView)list.scrollTop=0;else if(anchor)list.scrollTop=anchor.offsetTop-offset;
  refocus?.focus({preventScroll:true});
  $('newItems').hidden=!pending;$('newItems').textContent='↑  '+pending+' new';
@@ -267,6 +267,7 @@ function update(){
    const b=$('alertOpen'),summary=preview(fresh);
    b.replaceChildren(el('strong','','Breaking · '+byline(fresh)),el('span','popupHeadline',headline(fresh)),visual(fresh,'thumb',byline(fresh)));
    if(summary)b.append(summary);
+   fitCoverage(b,[{box:b,item:fresh,heading:b.querySelector('.popupHeadline'),copy:summary}],'alert');
    $('alertOpen').onclick=()=>{
     $('popup').hidden=true;
     const item=items.find(i=>i.id===fresh.id);
@@ -346,6 +347,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='/'){e.preventDefault();$('back').click();query.focus()}
  if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();step(e.key==='ArrowDown'?1:-1)}
 });
+observeList(list);
 setupDensity(()=>paint());
 press($('sample'),sample);press($('live'),!sample);
 $('sampleBanner').hidden=!sample;

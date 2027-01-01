@@ -81,15 +81,20 @@ test('display extracts only explicitly labeled data, with signs and units',()=>{
 test('related reports have shared terms and are never serialized with the original story',()=>{
  globalThis.window={newsText:s=>s,expandedNames:{bbc:'BBC World'}};
  try{
-  const rows=['Tanker traffic through Hormuz falls after shipping closure','Hormuz shipping closure affects tanker traffic','Tanker traffic through Hormuz falls after shipping closure','Fed decision on interest rates','Tanker traffic through Hormuz falls again'].map((title,k)=>({id:k,title,source:'bbc',at:now-(k===4?86400001:k)}));
+  const rows=['Tanker traffic through Hormuz falls after shipping closure','Hormuz shipping closure affects tanker traffic','Tanker traffic through Hormuz falls after shipping closure','Fed decision on interest rates','Tanker traffic through Hormuz falls again'].map((title,k)=>({id:k,title,source:'bbc',at:now-(k===4?86405000:k)}));
+  rows[1].detail='Additional shipping report.';
   linkReports(rows);
   assert.deepEqual(rows[0].related.map(i=>i.id),[1]);
   assert.equal(rows[3].related.length,0);
   assert.equal(deck({source:'financialjuice',title:'Follow-up message'})[0],'Headline only');
   assert.equal(deck({source:'wallstreetcn',title:'測試快訊'})[0],'僅標題');
   assert.equal(JSON.stringify(rows).includes('related'),false);
+  assert.deepEqual(rows[1].coverageInfo,['1 related report','BBC World']);
+  assert.equal(JSON.stringify(rows).includes('coverageInfo'),false);
   assert.equal(topic(rows[0])[2],'Shipping');
   assert.match(deck(rows[0])[0],/Related/);
   assert.match(watchFor(rows[3]),/policy/);
+  assert.match(watchFor({title:'Monthly exports rise in Germany'}),/value or volume/);
+  assert.doesNotMatch(watchFor({title:'Terminal traffic increases'}),/disrupt|resume/);
  }finally{delete globalThis.window}
 });

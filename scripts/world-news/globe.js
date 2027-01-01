@@ -1,4 +1,4 @@
-import {headline,preview,visual,sourceLabel} from '../../docs/news-cards.mjs';
+import {fitCoverage,headline,preview,visual,sourceLabel} from '../../docs/news-cards.mjs';
 import {annotate} from './broadcast.js';
 import {illumination,sunAt} from './solar.js';
 import {geoPath,geoOrthographic,geoEquirectangular,geoDistance} from 'd3-geo';
@@ -225,7 +225,7 @@ export function mount(onSelect,onOpen,onStop){
    for(const q of chosen)plates.solid(ctx,q.c,false,false,true);
    ctx.restore();
   }
-  const key=chosen.map(o=>[o.c.id,o.i.id,o.left,o.topY,o.cw,o.color,o.i.title,o.i.detail,o.i.image?.src,o.i.age].join('|')).join();
+  const key=chosen.map(o=>[o.c.id,o.i.id,o.left,o.topY,o.cw,o.color,o.i.title,o.i.detail,o.i.image?.src,o.i.age,o.i.coverageInfo,o.i.related?.[0]?.id].join('|')).join();
   if(cards.dataset.key!==key){
    cards.dataset.key=key;
    cards.replaceChildren(...chosen.map(({c,i,left,topY,cw,color,ch})=>{
@@ -251,6 +251,7 @@ export function mount(onSelect,onOpen,onStop){
     }
     card.onclick=()=>onOpen(i,c);return card;
    }));
+   fitCoverage(cards,[...cards.children].map((box,n)=>({box,item:chosen[n].i,heading:box.querySelector('.mapHeadline'),copy:box.querySelector('.newsDeck,.newsStats')})),'globe');
   }
   for(const [index,q] of chosen.entries()){
    const drawn=cards.children[index]?.offsetHeight||q.ch;

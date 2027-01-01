@@ -1,4 +1,4 @@
-import {headline,preview,visual,sourceLabel} from '../../docs/news-cards.mjs';
+import {fitCoverage,headline,preview,visual} from '../../docs/news-cards.mjs';
 import {by} from './geo.js';
 const $=id=>document.getElementById(id);
 export function focusPlace(i){
@@ -52,6 +52,8 @@ export function caption(i,source,time){
  const extra=preview(i),picture=visual(i,'scene',source);
  box.replaceChildren(small,title,picture);
  if(extra)box.append(extra);
+ box._coverageKey=null;
+ fitCoverage(box,[{box,item:i,heading:title,copy:extra}],'tour');
  $('sceneMap').dataset.theme=kind;
  $('sceneIcon').setAttribute('d',symbols[kind]);
  $('sceneAssets').textContent=i.assets.slice(0,4).join('   ·   ');

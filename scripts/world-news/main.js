@@ -1,4 +1,4 @@
-import {visual,preview,hero,factStrip,sourceNote,sourceLabel,headline,watchFor,linkReports,compact,setupDensity,reconcile,storyKey,topic} from '../../docs/news-cards.mjs';
+import {fitList,observeList,fitCoverage,visual,preview,hero,factStrip,sourceNote,sourceLabel,headline,watchFor,linkReports,compact,setupDensity,reconcile,storyKey,topic} from '../../docs/news-cards.mjs';
 import {narrator,caption,level,focusPlace} from './broadcast.js';
 import {setupRanking} from './rank.js';
 import {breakingReview,fullscreen} from './review.js';
@@ -248,7 +248,7 @@ function paint(reset=false){
   }
   return n;
  });
- reconcile(list,nodes);
+ reconcile(list,nodes);fitList(list);
  if(focus&&document.activeElement===document.body)nodes.find(n=>n.dataset.id===focus)?.focus({preventScroll:true});
  navState();
  if(!shown.length)list.append(el('div',first?'Waiting for the live wire…':'No matching headlines. Try All or clear the search.','empty'));
@@ -311,7 +311,9 @@ function renderAlert(i){
   if(a.uncertainty)parts.push(el('span',a.uncertainty,'abstract'));
   parts.push(el('em',sample?'Illustrative scenario':'Sol 6.2 · Conditional outlook'));
  }else parts.push(el('em',a?.markets||(['limited','unavailable'].includes(i.impact?.status)?'Crude oil and indices · Analysis '+i.impact.status:window.publicWire?'Connect this PC for private impact analysis.':'No market analysis available yet')));
- b.replaceChildren(...parts);b.scrollTop=pos;
+ b.replaceChildren(...parts);
+ fitCoverage(b,[{box:b,item:i,heading:parts[1],copy:b.querySelector('.abstract,.newsDeck,.newsStats')}],'alert');
+ b.scrollTop=pos;
 }
 function showAlert(i){
  if(tour)resumeTour=true;
@@ -425,6 +427,7 @@ function startTour(){
  }
  $('tour').textContent='Ⅱ  Pause tour';$('tour').setAttribute('aria-pressed','true');$('cinemaPause').textContent='Pause tour';advance();
 };
+observeList(list);
 setupDensity(()=>paint());
 $('search').oninput=$('source').onchange=()=>{stop();paint(true)};
 for(const b of $('filters').children)b.onclick=()=>{filter=b.dataset.k;stop();paint(true)};

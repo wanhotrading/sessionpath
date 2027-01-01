@@ -39,6 +39,90 @@ export function factStrip(i){
  });
  return strip;
 }
+// The counts describe coverage in this feed, not independent verification of a claim.
+const feedTime=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const outlets={financialjuice:'FinancialJuice',wallstreetcn:'WallstreetCN',cnbc:'CNBC',abcnews:'ABC News',official:'Official',dot:'Dot'};
+const publisher=i=>sourceLabel(i,{...window.expandedNames,...outlets});
+function indexCoverage(rows){
+ const topics=new Map(),sources=new Map();
+ for(const i of rows){
+  const label=topic(i)[2],from=publisher(i);
+  if(!topics.has(label))topics.set(label,{count:0,sources:new Set()});
+  if(!sources.has(from))sources.set(from,{count:0,latest:0});
+  const group=topics.get(label),outlet=sources.get(from);
+  group.count++;group.sources.add(from);
+  outlet.count++;outlet.latest=Math.max(outlet.latest,timestamp(i)||0);
+ }
+ for(const i of rows){
+  const label=topic(i)[2],group=topics.get(label),from=publisher(i),outlet=sources.get(from);
+  const matches=i.related||[];
+  const zh=/[\u3400-\u9fff]/u.test(headline(i));
+  const names=[...new Set(matches.map(publisher))];
+  const subject=zh?({Shipping:'航運',Energy:'能源',Metals:'金屬',Macro:'宏觀經濟',Technology:'科技',Trade:'貿易',Markets:'市場','World affairs':'國際事務',World:'全球'})[label]:label;
+  let scope,info;
+  if(matches.length&&i.detail){
+   scope=zh?'相關報道 '+matches.length+' 則':matches.length+' related '+(matches.length===1?'report':'reports');
+   info=names.join(' · ');
+  }else if(label!=='World'&&group.count>1){
+   scope=zh?subject+'新聞':subject+' in this feed';
+   info=zh?group.sources.size+' 個來源，共 '+group.count+' 則消息':group.count+' headlines from '+group.sources.size+(group.sources.size===1?' source':' sources');
+  }else{
+   scope=zh?'此來源的報道':'From this source';
+   info=zh?'此來源共有 '+outlet.count+' 則消息':outlet.count+(outlet.count===1?' headline':' headlines')+' in this feed';
+   if(outlet.latest>timestamp(i))info+=(zh?' · 最新 ':' · Latest ')+feedTime.format(outlet.latest)+' ET';
+  }
+  Object.defineProperty(i,'coverageInfo',{configurable:true,enumerable:false,value:[scope,info]});
+ }
+}
+function textLines(n){
+ if(!n)return 0;
+ return Math.max(1,Math.round(n.clientHeight/parseFloat(getComputedStyle(n).lineHeight)));
+}
+export function fitCoverage(container,rows,mode='list'){
+ if(!container?.clientWidth||(mode==='list'&&compact()))return;
+ const updates=[],width=container.clientWidth;
+ for(const row of rows){
+  const {box,item,heading,copy}=row;
+  if(!box||!item?.coverageInfo||!heading||!copy)continue;
+  const id=[width,mode,item.id,...item.coverageInfo].join('|');
+  if(box._coverageKey===id&&box._coverageCopy===copy)continue;
+  const lines=textLines(heading)+(copy.classList.contains('newsStats')?2:textLines(copy));
+  box._coverageCopy=copy;
+  updates.push({box,item,missing:Math.max(0,5-lines),id});
+ }
+ // Batch all reads above, then write. No forced layout for each of hundreds of stories.
+ for(const {box,item,missing,id} of updates){
+  box._coverageKey=id;
+  const existing=box.querySelector(':scope > .feedContext');
+  if(!missing){existing?.remove();continue}
+  const footer=existing||node('span','feedContext');
+  const [scope,info]=item.coverageInfo;
+  footer.replaceChildren(node('span','contextScope',scope),node('span','contextInfo',info));
+  if(missing>2){
+   const at=timestamp(item);
+   let host='';
+   try{host=new URL(item.url).hostname.replace(/^www\./,'')}catch{}
+   const receipt=[host,at&&feedTime.format(at)+' ET'].filter(Boolean);
+   if(receipt.length)footer.append(node('span','contextInfo',receipt.join(' · ')));
+  }
+  footer.classList.toggle('stack',missing>1);
+  if(!existing)box.append(footer);
+ }
+}
+export function fitList(list){
+ if(compact()||!list.clientWidth)return;
+ const rows=[];
+ for(const row of list.children){
+  if(!row._item)continue;
+  const box=row.querySelector('.cardBody');
+  if(box)rows.push({box,item:row._item,heading:box.firstElementChild,copy:box.querySelector('.newsDeck,.newsStats')});
+ }
+ fitCoverage(list,rows);
+}
+export function observeList(list){
+ if('ResizeObserver' in window)new ResizeObserver(()=>fitList(list)).observe(list);
+ document.fonts?.ready.then(()=>fitList(list));
+}
 const omit=new Set('the a an from that this will with more about after during earlier first says say said amid under before into than over against could would should being been have has sources source report reports reported news latest update years year price prices just hits makes back ahead world market markets today live breaking global their official friday monday tuesday wednesday thursday saturday sunday financialjuice reuters cnbc bloomberg according they these where when still also much other there only minister president government international foreign'.split(' '));
 function tokens(i){
  const s=window.newsText(headline(i)).toLowerCase().replace(/https?:\/\/\S+/gu,'');
@@ -79,6 +163,7 @@ export function linkReports(rows){
   // Do not serialize a graph of private stories into any downstream payload.
   Object.defineProperty(i,'related',{configurable:true,enumerable:false,value:links});
  }
+ indexCoverage(rows);
 }
 const watch=[
  [/hormuz|tanker|shipping|transit|suez|海峽|油輪/i,'Check vessel traffic, delays and any change to insurance or freight costs.','留意船舶通行量、延誤以及保險與運費的變化。'],
@@ -88,8 +173,9 @@ const watch=[
  [/cpi|inflation|jobs report|employment|retail sales|gdp|通脹|通膨|就業/i,'Compare the release with forecasts and check revisions to the previous period.','比較公布值、預期及上期修訂數據。'],
  [/earnings|revenue|profit|營收|盈利|業績/i,'Compare reported results with guidance and the outlook for the next quarter.','比較已公布業績、管理層指引及下一季展望。'],
  [/ceasefire|airstrike|missile|armed forces|attack|airfield|軍事|停火|襲擊/i,'Check when and where this occurred and whether independent reports agree.','核對時間、地點以及其他獨立報道。'],
- [/factory orders|manufacturing|pmi\b|industrial production|工廠訂單|製造業|工業生產/i,'Compare new orders, production and inventories. Look for revisions to the previous month.','比較新訂單、產量和庫存，並留意上月數據的修訂。'],
- [/\bports?\b|terminals?|imports?|exports?|航運|港口|進出口/i,'Check the affected route, cargo volume and expected date for normal shipments to resume.','留意受影響的航線、貨運量以及預計恢復正常運輸的日期。'],
+ [/factory (?:orders|data|output)|manufacturing|pmi\b|industrial production|工廠訂單|製造業|工業生產/i,'Compare new orders, production and inventories. Look for revisions to the previous month.','比較新訂單、產量和庫存，並留意上月數據的修訂。'],
+ [/\bports?\b|terminals?|航運|港口/i,'Check the route, cargo volume and any changes to the shipping schedule.','核對航線、貨運量及船期有否更改。'],
+ [/\b(?:imports?|exports?|trade balance)\b|進口|出口|貿易差額/i,'Check whether the figures measure value or volume, and compare them with the same period last year.','核對數據是按金額還是數量計算，並與去年同期比較。'],
  [/\btax\b|spending|fiscal|budget|government debt|稅率|預算|財政/i,'Check the size and timing of the change, and whether it has been approved.','確認調整規模及時間，並留意是否已獲批准。'],
  [/\b(yields?|bonds?|treasur\w+|yen|dollar|euro|currency|forex)\b|美債|債券|美元|日圓|匯率/i,'Compare the quoted move with the previous close. Check the currency pair or bond maturity.','與前收市價比較，並核對貨幣對或債券年期。'],
  [/\b(gold|silver|copper|metals?)\b|黃金|金價|白銀|銅價/i,'Check which contract or spot price is quoted, the currency and the comparison period.','核對報價所用的合約或現貨價格、幣種和比較期間。'],
@@ -121,7 +207,7 @@ export function deck(i,allowRelated=true){
  if(i.pick?.why)return ['Analysis',i.pick.why];
  if(allowRelated&&i.related?.[0])return ['Related · '+sourceLabel(i.related[0],window.expandedNames),headline(i.related[0])];
  const prompt=watchFor(i);
- if(prompt)return ['Next',prompt];
+ if(prompt)return [/[\u3400-\u9fff]/u.test(headline(i))?'留意':'Watch',prompt];
  const note=sourceNote(i);
  return note?[/[\u3400-\u9fff]/u.test(headline(i))?'僅標題':'Headline only',note]:null;
 }
@@ -132,7 +218,7 @@ export function preview(i,cls=''){
  if(!summary)return null;
  const [label,text]=summary;
  const p=node('span','newsDeck '+cls,text);
- if(label)p.prepend(node('span','deckLabel',label+'  '));
+ if(label)p.prepend(node('span','deckLabel',label+' · '));
  // A second, clearly attributed line adds context to terse wire notices.
  if(text.length<(/[\u3400-\u9fff]/u.test(text)?80:185)){
   const other=i.related?.[0],q=watchFor(i);
@@ -140,10 +226,10 @@ export function preview(i,cls=''){
   if(i.detail&&i.impact?.brief?.summary)next=['Analysis',i.impact.brief.summary];
   else if(i.detail&&i.pick?.why)next=['Analysis',i.pick.why];
   else if(other&&!label.startsWith('Related'))next=['Related · '+sourceLabel(other,window.expandedNames),headline(other)];
-  else if(q&&q!==text)next=['Next',q];
+  else if(q&&q!==text)next=[/[\u3400-\u9fff]/u.test(headline(i))?'留意':'Watch',q];
   if(next&&normalize(text)!==normalize(next[1])){
    const extra=node('span','deckContext',next[1]);
-   extra.prepend(node('span','deckLabel',next[0]+'  '));p.append(document.createElement('br'),extra);
+   extra.prepend(node('span','deckLabel',next[0]+' · '));p.append(document.createElement('br'),extra);
   }
  }
  return p;

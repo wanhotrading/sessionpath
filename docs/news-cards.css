@@ -235,3 +235,23 @@ body{--copy-ink:#f6f6f5;--soft-ink:#c9c8c5;--accent-ink:#ffb15b;--card-font:Inte
  .cinema:not(.reviewing) #stage:has(#panel[hidden]) #autoDisplay{max-height:53dvh;overflow:auto;scrollbar-width:thin}
 }
 @media(prefers-reduced-motion:reduce){.storyVisual img{transition:none}}
+/* Short reports get useful coverage information until the panel reaches five lines. */
+.feedContext,.mapCard .feedContext,#openAlert .feedContext{
+ display:flex;align-items:baseline;gap:4px 8px;flex-wrap:wrap;font:500 12px/1.46 var(--card-font);
+ color:#bdbbb7;letter-spacing:0;margin:3px 0 0;overflow-wrap:anywhere
+}
+.feedContext.stack,.mapCard .feedContext.stack,#openAlert .feedContext.stack{display:grid;grid-template-columns:minmax(0,1fr);gap:1px}
+.feedContext .contextScope,.mapCard .feedContext .contextScope,#openAlert .feedContext .contextScope{display:inline;color:#ebb276;margin:0;font:600 12px/1.46 var(--card-font)}
+.feedContext .contextInfo,.mapCard .feedContext .contextInfo,#openAlert .feedContext .contextInfo{display:inline;color:#bebcb8;margin:0;font:500 12px/1.46 var(--card-font)}
+.cardBody .feedContext{grid-row:3;grid-column:1}
+.cardBody:has(.feedContext) .visual-thumb{grid-row:1/4}
+.cardBody:has(.feedContext){grid-template-rows:auto auto 1fr}
+.cardBody:has(.newsStats) .visual-thumb{grid-row:1}
+.cardBody:has(.newsStats) .feedContext,#alertOpen .feedContext{grid-column:1/-1}
+#cinemaStory .feedContext{grid-column:1}
+#cinemaStory:has(.feedContext) .visual-scene{grid-row:1/5}
+#cards .feedContext{margin-top:5px}
+@media(max-width:830px){
+ #cinemaStory:has(.feedContext) .visual-scene{grid-row:1/3}
+ #cinemaStory .feedContext{grid-column:1/-1}
+}
