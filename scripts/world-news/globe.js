@@ -1,3 +1,4 @@
+import {annotate} from './broadcast.js';
 import {illumination,sunAt} from './solar.js';
 import {geoPath,geoOrthographic,geoEquirectangular,geoDistance} from 'd3-geo';
 import {feature} from 'topojson-client';
@@ -40,6 +41,8 @@ export function mount(onSelect,onOpen,onStop){
   });
  }
  const shade=document.createElement('canvas'),sh=shade.getContext('2d');
+ const cinema=()=>document.body.classList.contains('cinema')&&!document.body.classList.contains('reviewing')&&$('panel').hidden;
+ let tilt=0;
  let urgent=false,flagsReady=false,announced=false;
  plates.ready.then(()=>{flagsReady=true;schedule()});
  const picker=document.createElement('canvas').getContext('2d');
@@ -55,6 +58,7 @@ export function mount(onSelect,onOpen,onStop){
   const panel=$('panel'),shift=!panel.hidden&&w>640?Math.min(175,w*.2):0;
   x=w/2+shift;y=h/2+5;
   r=(flat?Math.min(w/6.35,(h-40)/3.18):Math.min(w*.448,h*.43))*zoom;
+  if(cinema()&&!flat)y=h*.44+r*Math.sin(tilt*rad);
   if(flat){
    lat=clamp(lat,-Math.max(0,90-(h-60)/2/r/rad),Math.max(0,90-(h-60)/2/r/rad));
    p=geoEquirectangular().rotate([-lon,0]).center([0,lat]);
@@ -123,7 +127,7 @@ export function mount(onSelect,onOpen,onStop){
   bg.fillStyle=flat?'#03122d55':'#04153139';bg.fillRect(0,0,w,h);
   if(!fast){
    plates.project(p,flat,x,w,h,motion);
-   plates.paint(bg,zoom);
+   plates.paint(bg,zoom,cinema() ? .075 : .6);
   }
   if(shadow)bg.drawImage(...shadow);
   if(!fast&&flat&&night.pixels){
@@ -140,6 +144,7 @@ export function mount(onSelect,onOpen,onStop){
  function outline(){
   if(hover&&(!lift||hover!==country))plates.solid(ctx,hover,false);
   if(!country||!lift)return;
+  if(country.channel&&!cinema()&&visible(country.pos)){const [a,b]=project(country.pos);ctx.save();ctx.strokeStyle=urgent?'#ff4838':'white';ctx.lineWidth=3;ctx.beginPath();ctx.arc(a,b,12,0,7);ctx.stroke();ctx.restore()}
   ctx.save();
   for(const id of links){
    const b=by[id];if(!b)continue;
@@ -149,7 +154,7 @@ export function mount(onSelect,onOpen,onStop){
    }
   }
   plates.solid(ctx,country,true,urgent,featured);ctx.restore();
-  if(visible(country.pos)){
+  if(visible(country.pos)&&!cinema()){
    const pt=p(country.pos);
    label(country.n.toUpperCase(),pt[0],pt[1]-14);
   }
@@ -167,11 +172,13 @@ export function mount(onSelect,onOpen,onStop){
  };
  function overlay(){
   ctx.clearRect(0,0,w,h);pinPoints=[];
+  if(!cinema()||flying||!country||!head||!lift)$('sceneMap').hidden=true;
   if(flying&&flightMap){
    if(cards.childElementCount){cards.replaceChildren();cards.dataset.key=''}
    return;
   }
   outline();
+  if(cinema()&&!flying&&lift&&country&&head)annotate(head,country,project,visible,w,h);
   if(document.body.classList.contains('cinema')||document.body.classList.contains('reviewing'))return;
   const used=[],chosen=[];
   const minY=matchMedia('(max-width:830px)').matches?48:65;
@@ -246,13 +253,16 @@ export function mount(onSelect,onOpen,onStop){
  new ResizeObserver(resize).observe(box);resize();
  function fly(c,level){
   cancelAnimationFrame(frame);const a=lon,b=lat,dl=wrap(c.pos[0]-a),z=zoom,start=performance.now();
+  const movie=cinema()&&head&&country&&!flat,fromTilt=tilt,toTilt=movie?Math.min(level>=4?55:level>=2?43:25,84+c.pos[1]):0;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   // A pending refresh (panel closing or map mode changing) must not render
   // the detailed world directly before the first animated frame.
   flying=!reduced;
   function move(t){
-   const f=reduced?1:clamp((t-start)/620,0,1),v=f*f*(3-2*f);
-   lon=wrap(a+dl*v);lat=b+(c.pos[1]-b)*v;zoom=z+(level-z)*v;
+   const f=reduced?1:clamp((t-start)/(movie?1450:620),0,1),v=f*f*(3-2*f);
+   tilt=fromTilt+(toTilt-fromTilt)*v;
+   lon=wrap(a+dl*v);lat=b+(c.pos[1]-toTilt-b)*v;
+   zoom=z+(level-z)*v-(movie?Math.sin(Math.PI*v)*Math.max(0,Math.min(z,level)-1)*.76:0);
    flying=f<1;
    if(!flying){clearTimeout(timeout);motion=false}
    schedule(flying);
@@ -307,7 +317,7 @@ export function mount(onSelect,onOpen,onStop){
   }
  };
  $('plus').onclick=()=>change(1.42);$('minus').onclick=()=>change(1/1.42);
- function reset(){onStop();fly({pos:flat?[0,0]:[wrap(sunAt(Date.now())[0]+62),19]},1)}
+ function reset(){tilt=0;onStop();fly({pos:flat?[0,0]:[wrap(sunAt(Date.now())[0]+62),19]},1)}
  return {reset,mode(v){flat=v;reset()},set(rows,active){
   head=active;const m=new Map();
   for(const i of rows)for(const id of i.ids){if(!m.has(id))m.set(id,[]);m.get(id).push(i)}
@@ -317,7 +327,7 @@ export function mount(onSelect,onOpen,onStop){
   featured=!!c&&!!head;
   lift=selected||featured;
   country=c;hover=null;links=connections;tip.hidden=true;
-  if(c){fly(c,flat?Math.max(level*2.1,1):level)}
+  if(c){if(!cinema())tilt=0;fly(c,flat?Math.max(level*2.1,1):level)}
   else{cancelAnimationFrame(frame);flying=false;schedule()}
  },breaking(value,c){urgent=value;featured=false;country=c;hover=null;lift=!!c;links=[];schedule()},refresh:schedule};
 }

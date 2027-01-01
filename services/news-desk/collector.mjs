@@ -1,5 +1,6 @@
 import {SaxesParser} from 'saxes';
-import {NEWS_SOURCES,loadNewsSource,normalizeRSSRecords} from '../../docs/news-feed.mjs';
+import {NEWS_SOURCES,loadNewsSource} from '../../docs/news-expanded.mjs';
+import {normalizeRSSRecords} from '../../docs/news-feed.mjs';
 import {createNewsPoller} from '../../docs/news-poller.mjs';
 import {connectDiscordNews} from '../../docs/news-discord.mjs';
 
@@ -26,7 +27,7 @@ export function rssRecords(xml) {
 
 export function collect(accessKey,onResult,onDiscord){
   const poller=createNewsPoller({sources:NEWS_SOURCES,loadSource:(source,opts)=>
-    loadNewsSource(source,{...opts,readRSS:(xml,options)=>normalizeRSSRecords(rssRecords(xml),options)}),onResult});
+    loadNewsSource(source,{...opts,direct:true,readRSS:(xml,options)=>normalizeRSSRecords(rssRecords(xml),options)}),onResult});
   poller.start();
   const discord=connectDiscordNews({accessKey,onResult,onStatus:onDiscord});
   return ()=>{poller.stop();discord.stop();};

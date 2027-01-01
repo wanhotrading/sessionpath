@@ -1,8 +1,8 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SessionPath · World News</title><link rel="icon" href="mark.png"><link rel="stylesheet" href="world.css?v=alerts4">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SessionPath · World News</title><link rel="icon" href="mark.png"><link rel="stylesheet" href="world.css?v=cinema6">
 <link rel="preload" as="image" href="orbit.jpg" fetchpriority="high">
 <link rel="preload" as="image" href="earth.jpg">
 <link rel="preload" as="image" href="night.jpg">
-<link rel="modulepreload" href="world.js?v=alerts5"></head>
+<link rel="modulepreload" href="world.js?v=cinema6"></head>
 <body><div id="orbit" role="status" aria-label="Loading SessionPath World News">
 <canvas aria-hidden="true"></canvas>
 <div class="sunrise"></div><div class="horizon"></div>
@@ -18,9 +18,14 @@
 <div id="cards"></div><div id="tip" hidden></div>
 <div class="finder"><input id="find" type="search" placeholder="Find a country" aria-label="Find a country" autocomplete="off"><div id="matches" hidden></div></div>
 <div id="motion"><button id="auto" aria-pressed="true" title="Move to breaking stories automatically">Auto spin</button><button id="tour" aria-pressed="false">▷  News tour</button></div>
-<div class="controls"><button id="full" aria-pressed="false" title="Fullscreen globe" aria-label="Fullscreen globe"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5"/></svg></button><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button><button id="reset" title="Reset view" aria-label="Reset view">⟲</button></div>
+<div class="controls"><button id="full" aria-pressed="false" title="Cinematic news · fullscreen" aria-label="Fullscreen globe"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5"/></svg></button><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button><button id="reset" title="Reset view" aria-label="Reset view">⟲</button></div>
 <div id="legend"><span>In the news</span><span>Breaking / high</span><button id="showCards" aria-controls="cards" aria-expanded="true">Hide cards</button><button id="about">Map info</button></div>
-<div id="autoDisplay"><button id="cinemaStory" aria-controls="panel"></button><button id="cinemaPause">Resume tour</button></div>
+<div id="sceneMap" hidden aria-hidden="true">
+<svg width="100%" height="100%"><path id="sceneArc"/></svg>
+<div id="locator"></div><div id="scenePin"><span id="sceneName"></span><svg viewBox="0 0 48 48"><path id="sceneIcon"/></svg></div><span id="sceneOther" hidden></span>
+</div>
+<div id="sceneInfo"><b>SessionPath</b><span id="sceneType"></span><small id="sceneStamp"></small></div>
+<div id="autoDisplay"><div class="sceneCopy"><span id="sceneAssets"></span><button id="cinemaStory" aria-controls="panel"></button></div><div class="transport"><button id="voice">Read aloud</button><button id="cinemaPause">Resume tour</button></div></div>
 <aside id="panel" hidden><button id="close" aria-label="Close panel">×</button><div id="inside"></div></aside></section>
 <section class="wire"><div class="wireHead"><h1>World headlines <small id="count"></small></h1><select id="source" aria-label="News source"><option value="">All sources</option></select></div>
 <div id="codexBar" hidden><button id="archive"></button><select id="sortNews" aria-label="Sort headlines"><option value="">Newest</option><option value="score">Importance</option><option value="asset">Instrument</option><option>CL</option><option>Brent</option><option>NQ</option><option>ES</option><option>Bonds</option><option>DXY</option><option>FX</option><option>Gold</option></select></div>
@@ -40,5 +45,5 @@
 <div id="rankResult"></div></aside></main>
 <section id="alert" hidden role="dialog" aria-modal="false" aria-label="Breaking news">
 <button id="openAlert" aria-live="polite" aria-controls="panel"></button>
-<footer><span id="progress"></span><button id="detailsAlert" aria-controls="panel">Details</button><button id="nextAlert">Next →</button></footer></section>
-<script type="module" src="./feed.mjs?v=codex2"></script><script type="module" src="./world.js?v=alerts5"></script></body></html>
+<footer><span id="progress"></span><button id="alertVoice">Read aloud</button><button id="detailsAlert" aria-controls="panel">Details</button><button id="nextAlert">Next →</button></footer></section>
+<script type="module" src="./feed.mjs?v=network1"></script><script type="module" src="./world.js?v=cinema6"></script></body></html>

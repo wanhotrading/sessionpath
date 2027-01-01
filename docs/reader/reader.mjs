@@ -22,7 +22,7 @@ function icon(id){
 }
 document.querySelectorAll('[data-icon]').forEach(i=>i.append(icon(i.dataset.icon)));
 const brands={financialjuice:['FinancialJuice','#a995ff'],wallstreetcn:['WallstreetCN','#ffa478'],cnbc:['CNBC','#5dd9ae'],abcnews:['ABC News','#f0c668'],official:['Official releases','#7bb6ff'],dot:['Dot','#ef88b8']};
-const brand=id=>brands[id]?.[0]||id;
+const brand=id=>brands[id]?.[0]||window.expandedNames?.[id]||id;
 const fmt=options=>new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',...options}).format;
 const time=fmt({hour:'2-digit',minute:'2-digit',hourCycle:'h23'}),day=fmt({weekday:'short',month:'short',day:'numeric'}),date=fmt({month:'short',day:'numeric',year:'numeric'});
 const stamp=i=>Date.parse(i.publishedAt)||Date.parse(i.receivedAt)||0;
@@ -40,7 +40,7 @@ function toast(text){
  toastTimer=setTimeout(()=>$('toast').textContent='',2300);
 }
 function publisher(i){
- const p=el('span','publisher',brand(i.source));
+ const p=el('span','publisher',i.publisher||brand(i.source));
  p.style.setProperty('--tone',brands[i.source]?.[1]||'#abd');return p;
 }
 function meta(i,full){
@@ -89,7 +89,7 @@ function paint(resetView=false){
  const focus=document.activeElement.closest('.row')?.dataset.id,markFocus=document.activeElement.classList.contains('mark');
  const prev=new Set(shown.map(i=>i.id));
  const words=query.value.toLowerCase().trim().split(/\s+/);
- const matched=items.filter(i=>(!source.value||i.source===source.value)&&words.every(w=>[i.title,window.newsText(i.title),brand(i.source),...(i.categories||[]),...(i.markets||[])].join(' ').toLowerCase().includes(w)));
+ const matched=items.filter(i=>(!source.value||i.source===source.value)&&words.every(w=>[i.title,window.newsText(i.title),i.publisher,brand(i.source),...(i.categories||[]),...(i.markets||[])].join(' ').toLowerCase().includes(w)));
  shown=matched.filter(i=>tab==='all'||(tab==='breaking'?i.urgent:saved.has(i.id)));
  $('count').textContent=matched.length;
  $('sourceName').textContent=source.value?brand(source.value):'All sources';

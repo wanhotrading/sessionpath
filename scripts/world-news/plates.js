@@ -96,9 +96,9 @@ export function makePlates(world,low,all,by,flag,refresh){
   ctx.drawImage(img,s.l+(width-fw)/2-.25,s.t+(height-fh)/2-.25,fw+.5,fh+.5);
   ctx.restore();
  }
- function paint(ctx,zoom){
+ function paint(ctx,zoom,opacity=alpha){
   ctx.save();
-  for(const s of paths)artwork(ctx,s,alpha);
+  for(const s of paths)artwork(ctx,s,opacity);
   ctx.lineWidth=zoom>2?.8:.56;ctx.strokeStyle='rgba(238,235,215,.55)';
   for(const s of paths)ctx.stroke(s.path);
   ctx.restore();

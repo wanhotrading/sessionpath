@@ -1,3 +1,4 @@
+import {originalBatch} from '../../docs/news-expanded.mjs';
 import {parseArgs,parseEnv} from 'node:util';
 import {mkdirSync,readFileSync,writeFileSync,existsSync,renameSync} from 'node:fs';
 import {join,resolve} from 'node:path';
@@ -79,7 +80,7 @@ if(values.codex){
   const started=Date.now();
   collect(readKey,result=>{
     wire.source(result);
-    engine.accept(result);
+    const batch=originalBatch(result);if(batch)engine.accept(batch);
   },wire.status);
   setInterval(()=>{
     if(Date.now()-started>=12_000 && !values.dry)void engine.tick();

@@ -1,7 +1,8 @@
 import places from '../../docs/world/places.json';
 export const all=Object.values(places),by=places;
 const extra={
-US:'U.S.|U.S.A.|United States of America|Washington DC|Washington, D.C.|Federal Reserve|FOMC|Fed|White House|Pentagon|Trump|Wall Street|New York|Florida|美國|美国|美联储|美聯儲',
+EE:'Estonia|Estonian|Narva|愛沙尼亞|爱沙尼亚',
+US:'U.S.|U.S.A.|United States of America|Washington DC|Washington, D.C.|Federal Reserve|FOMC|Fed|White House|Pentagon|Trump|Wall Street|NSA|Mar-a-Lago|New York|Florida|美國|美国|美联储|美聯儲',
 GB:'UK|U.K.|British|Britain|Bank of England|英國',CN:'China|Chinese|Beijing|PBOC|中國',JP:'BOJ|Bank of Japan|Japanese|Tokyo',TR:'Turkey|Türkiye|Turkish',TW:'Taiwan|臺灣|台灣|TSMC',KR:'South Korea|South Korean|Seoul|韓國|南韓|南韩|韩国',KP:'North Korea|North Korean|Pyongyang|北韓|北韩',RU:'Russia|Russian|Kremlin|Putin|Moscow|俄羅斯',UA:'Ukraine|Ukrainian|Kyiv|Zelensky|Zelenskyy|烏克蘭',PS:'Gaza|West Bank|Palestinian',IR:'Tehran|Iranian|Iran|伊朗',IL:'Israel|Israeli|Tel Aviv|Netanyahu|以色列',AE:'Dubai|UAE|Emirati',SA:'Saudi|Saudi Arabia|Riyadh|Aramco',YE:'Houthi|Houthis|Yemen|Yemeni',LB:'Hezbollah|Lebanon|Lebanese',VE:'Venezuela|Venezuelan',CA:'Canada|Canadian|Bank of Canada',CH:'Swiss|SNB',CD:'DRC|DR Congo|Democratic Republic of Congo|Democratic Republic of the Congo|Kinshasa',CG:'Congo-Brazzaville|Brazzaville',AU:'RBA|Australia|Australian',IN:'RBI|India|Indian|Mumbai',DE:'Germany|German|Berlin|德國',FR:'France|French|法國',MX:'Mexico|Mexican',EG:'Egypt|Egyptian|Suez Canal',SY:'Syria|Syrian',CI:'Ivory Coast',MM:'Burma',NL:'Dutch|Netherlands',ES:'Spain|Spanish'};
 const avoid=new Set(['US','Jordanian','American','Washington, D.C.','British Virgin Islander','Korean','Congo','Congolese','Dominican','Georgia','Georgian','Georgetown','Kingston','Victoria','Port of Spain','San José','Hamilton','Male','Saint George','English','Islamabad Capital Territory','Guinea','Chinese','Indian','Palestine, State of','French','South Georgia','Panama City']);
 const words=new Map(),zh=[];
@@ -35,7 +36,9 @@ export function tag(i,pick){
  }
  i.assets=[...new Set([...(pick?.assets||[]),...(i.analysis?.assets||assets)])];
  i.terms=[...new Set([...(pick?.terms||[]),...hits])].filter(Boolean).sort((a,b)=>b.length-a.length);
- i.pick=pick;i.ids=locate(i.title);return i;
+ i.pick=pick;i.ids=locate(i.title);
+ if(/airfields?|air bases?|airbases?/i.test(i.title)&&i.ids.includes('EE')&&i.ids.includes('RU'))i.ids=['EE','RU',...i.ids.filter(k=>!['EE','RU'].includes(k))];
+ if(!i.ids.length&&['White House','CISA','Fed','BEA','EIA'].includes(i.publisher))i.ids=['US'];return i;
 }
 export function highlight(b,raw){
  const i={...raw,title:window.newsText(raw.title),terms:raw.terms.map(window.newsText)};
