@@ -1,4 +1,4 @@
-import {fitList,observeList,fitCoverage,headline,preview,visual,hero,sourceNote,watchFor,linkReports,setupDensity,compact,reconcile,storyKey,factStrip} from '../news-cards.mjs?v=photo2';
+import {fitList,observeList,fitCoverage,headline,preview,visual,hero,sourceNote,watchFor,linkReports,setupDensity,compact,reconcile,storyKey,factStrip} from '../news-cards.mjs?v=photo3';
 import {sampleSession} from './sample.mjs';
 import {breakingTopic} from './news-breaking.mjs';
 
@@ -255,11 +255,19 @@ function update(){
   const rows=impacts.get(i.id)?.brief?.classifications;
   i.sol=rows?.find(t=>t.at===stamp(i)&&t.source===i.source)||labels.get(i.title.replace(/https?:\/\/\S+|<[@#][^>]*>/gu,'').replace(/\s+/gu,' ').trim().slice(0,500).toLowerCase());
  }
- for(const i of items){i.urgent=sample?i.urgent:Boolean(impacts.has(i.id)||breakingTopic(i));i.impact=impacts.get(i.id)}
+ for(const i of items){
+  const impact=impacts.get(i.id);
+  i.urgent=sample?i.urgent:Boolean(impact||breakingTopic(i));
+  // An event's items may contain the very same sample object. Only attach the display fields.
+  i.impact=impact?{status:impact.status,brief:impact.brief}:undefined;
+ }
  linkReports(items);
- const old=source.value;
- source.replaceChildren(new Option('All sources',''),...[...reports.keys()].sort().map(id=>new Option(brand(id),id)));
- source.value=old;
+ const options=[...reports.keys()].sort();
+ if(source.options.length!==options.length+1||options.some((id,k)=>source.options[k+1]?.value!==id)){
+  const old=source.value;
+  source.replaceChildren(new Option('All sources',''),...options.map(id=>new Option(brand(id),id)));
+  source.value=old;
+ }
  if(ready&&!sample){
   const fresh=items.find(i=>i.urgent&&!alerted.has(i.id)&&Math.abs(now()-stamp(i))<=300000);
   if(fresh){
@@ -335,7 +343,7 @@ $('copy').onclick=async()=>{
  catch{toast('Select the headline to copy it manually.')}
 };
 document.addEventListener('keydown',e=>{
- if(e.metaKey||e.ctrlKey||e.altKey)return;
+ if(e.metaKey||e.ctrlKey||e.altKey||e.target.closest('select,option'))return;
  if(e.key==='Escape'){
   if(!$('report').hidden)report(false);
   else if(!$('popup').hidden)$('popup').hidden=true;
@@ -343,7 +351,7 @@ document.addEventListener('keydown',e=>{
   else $('back').click();
   return;
  }
- if(e.target===source||e.target===query)return;
+ if(e.target===query)return;
  if(e.key==='/'){e.preventDefault();$('back').click();query.focus()}
  if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();step(e.key==='ArrowDown'?1:-1)}
 });

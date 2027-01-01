@@ -340,5 +340,5 @@ export function reconcile(list,rows){
  }
 }
 export function storyKey(i){
- return JSON.stringify([i.source,i.url,i.title,i.detail,i.outlet,i.publisher,i.image,i.urgent,i.impact,i.codex,i.pick,i.sol,i.analysis,i.assets,i.related?.map(x=>[x.id,x.title])]);
+ return JSON.stringify([i.source,i.url,i.title,i.detail,i.outlet,i.publisher,i.image,i.urgent,i.impact?.status,i.impact?.brief,i.codex,i.pick,i.sol,i.analysis,i.assets,i.related?.map(x=>[x.id,x.title])]);
 }

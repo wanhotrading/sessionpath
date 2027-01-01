@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {metadata,excerpt,safeMetadata,addRSSMedia,imageURL} from '../../docs/story-media.mjs';
 import {collectPublic,edge} from '../../docs/news-network.mjs';
 import {normalize,NEWS_SOURCES,originalBatch,loadNewsSource} from '../../docs/news-expanded.mjs';
-import {figures,headline,linkReports,topic,watchFor,deck} from '../../docs/news-cards.mjs';
+import {sampleSession} from '../../docs/reader/sample.mjs';
+import {storyKey,figures,headline,linkReports,topic,watchFor,deck} from '../../docs/news-cards.mjs';
 
 const now=Date.now(),pub=new Date(now).toUTCString(),title='Report from the coast';
 const thumb='https://ichef.bbci.co.uk/ace/standard/240/report.jpg',lead='https://ichef.bbci.co.uk/ace/standard/960/report.jpg';
@@ -97,4 +98,14 @@ test('related reports have shared terms and are never serialized with the origin
   assert.match(watchFor({title:'Monthly exports rise in Germany'}),/value or volume/);
   assert.doesNotMatch(watchFor({title:'Terminal traffic increases'}),/disrupt|resume/);
  }finally{delete globalThis.window}
+});
+test('Reader can render a sample event whose items refer back to the same story',()=>{
+ const demo=sampleSession();
+ const event=demo.impacts[0],item=event.items[0];
+ assert.ok(demo.items.includes(item));
+ item.impact=event;
+ const initial=storyKey(item);
+ assert.equal(initial.includes('publishedAt'),false);
+ event.brief.summary='Updated report';
+ assert.notEqual(storyKey(item),initial);
 });
